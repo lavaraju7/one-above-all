@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { ease, lerp } from './motion.js';
+import { ease, handoff, lerp } from './motion.js';
 
 const NARROW_ASPECT = 0.9;
 // On a narrow screen the model sits above the words, further from the camera.
@@ -86,9 +86,13 @@ export async function mountStage(canvas, scenes, getPosition) {
     const to = scenes[index + 1].pose;
     const at = (key) => lerp(from[key], to[key], t);
 
-    const shown = scenes[Math.round(position)].model;
+    const changesModel = scenes[index].model !== scenes[index + 1].model;
+    const { isNext, scale } = changesModel ? handoff(t) : { isNext: false, scale: 1 };
+    const shown = scenes[isNext ? index + 1 : index].model;
     for (const [url, model] of models) model.object.visible = url === shown;
-    models.get(shown).setOpen(at('open'));
+    // While models swap, each keeps its own pose's opening.
+    models.get(shown).setOpen(changesModel ? (isNext ? to : from).open : at('open'));
+    turntable.scale.setScalar(scale);
 
     const sway = reducedMotion.matches ? 0 : Math.sin(timestamp / 1400) * SWAY_RADIANS;
     turntable.rotation.y = at('turn') + dragTurn + sway;

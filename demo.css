@@ -1,0 +1,14 @@
+:root { color-scheme: dark; }
+body { margin: 0; background: #0d0f14; color: #fff; font: 18px/1.55 'Archivo', Arial, sans-serif; }
+header, main { max-width: 1100px; margin-inline: auto; padding: 22px max(20px, 4vw); }
+a { color: inherit; }
+h1 { font-size: clamp(44px, 7vw, 80px); font-stretch: 75%; line-height: 1.02; margin: 0 0 12px; }
+p { max-width: 62ch; color: #d3d5dc; }
+nav { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 28px 16px; }
+button { min-height: 44px; padding-inline: 18px; border: 1px solid #fff; background: transparent; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+button[aria-pressed="true"] { background: #fff; color: #111; }
+:focus-visible { outline: 3px solid #fccb06; outline-offset: 3px; }
+figure { margin: 0 0 24px; }
+img { display: block; width: 100%; height: auto; border: 1px solid #333844; border-radius: 14px; cursor: pointer; }
+figcaption { margin-top: 14px; color: #d3d5dc; }
+.live { margin-right: 8px; font-weight: 700; }

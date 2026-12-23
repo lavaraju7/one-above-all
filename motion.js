@@ -10,5 +10,11 @@ export function positionAt(centres, point) {
 
 export const lerp = (from, to, t) => from + (to - from) * t;
 
+/**
+ * Swaps one model for another halfway between two scenes: the old one shrinks away, the new one grows.
+ * Returns which side to show and at what size.
+ */
+export const handoff = (t) => ({ isNext: t >= 0.5, scale: Math.abs(2 * t - 1) });
+
 /** Eases in and out, so the scene rests while a chapter is being read. */
 export const ease = (t) => t * t * (3 - 2 * t);

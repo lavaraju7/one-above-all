@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { intro, products } from './products.js';
-import { buildScenes, storyHtml } from './story.js';
+import { buildScenes, linksFor, storyHtml } from './story.js';
+import { demos } from './demo-content.js';
 
 const scenes = buildScenes(intro, products);
 
@@ -19,9 +20,19 @@ test('every scene has words, a model file and a complete pose', () => {
 });
 
 test('each product is linked from its first and last screen', () => {
-  const links = scenes.filter((scene) => scene.link);
-  assert.equal(links.length, products.length * 2);
-  assert.ok(links.every(({ link }) => new URL(link.url).protocol === 'https:'));
+  assert.equal(scenes.filter((scene) => scene.links.length).length, products.length * 2);
+});
+
+test('every product has a demo with real screen files, and live links are https', () => {
+  for (const product of products) {
+    const demo = demos[product.slug];
+    assert.ok(demo?.screens.length, product.slug);
+    for (const { file } of demo.screens) {
+      assert.ok(existsSync(new URL(`./demos/${product.slug}/${file}.webp`, import.meta.url)), `${product.slug}/${file}`);
+    }
+    assert.equal(linksFor(product)[0].url, `./demo.html?p=${product.slug}`);
+    if (product.url) assert.equal(new URL(product.url).protocol, 'https:');
+  }
 });
 
 test('renders one section per scene and escapes the words', () => {
