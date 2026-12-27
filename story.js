@@ -1,28 +1,12 @@
-// Turns the site content into an ordered list of screens. No DOM or three.js here.
+// Turns the story and the products into HTML. No DOM or three.js here.
 const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
 export const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => ENTITIES[char]);
 
-/** Where a product can be seen: always its demo here, and the live app if it has one. */
-export function linksFor({ slug, name, url }) {
-  const demo = { url: `./demo.html?p=${slug}`, label: `See the ${name} demo` };
-  return url ? [demo, { url, label: 'Open the live app' }] : [demo];
-}
+export const demoUrl = ({ slug }) => `./demo.html?p=${slug}`;
 
-/** One scene per screen: its words, the model on show and the pose. The intro shows the first product. */
-export function buildScenes(intro, products) {
-  const chapters = products.flatMap((product) =>
-    product.chapters.map((chapter, index) => ({
-      ...chapter,
-      model: product.model,
-      // The first and last screen of a product link to it.
-      links: index === 0 || index === product.chapters.length - 1 ? linksFor(product) : [],
-    })));
-  return [{ ...intro, model: products[0].model, links: [] }, ...chapters];
-}
-
-const linkHtml = ({ url, label }, index) =>
-  `<a class="button${index ? ' quiet' : ''}" href="${escapeHtml(url)}">${escapeHtml(label)}</a>`;
+/** Where opening a product takes you: the live app, or its demo here if there is none. */
+export const siteUrl = (product) => product.url ?? demoUrl(product);
 
 export function demoHtml(product, { summary, note, screens }) {
   const live = product.url ? `<p><a class="live" href="${escapeHtml(product.url)}">Open the live app</a></p>` : '';
@@ -36,13 +20,24 @@ export function demoHtml(product, { summary, note, screens }) {
     <nav aria-label="Screens">${tabs}</nav>${figures}`;
 }
 
-function sceneHtml({ title, text, links, pose }, index) {
-  const side = pose.shiftX > 0 ? 'left' : pose.shiftX < 0 ? 'right' : 'centre';
+function actionsHtml({ id, act }, products) {
+  const product = products.find(({ slug }) => slug === act.slug);
+  const demo = product.url
+    ? `<a class="button quiet" href="${escapeHtml(demoUrl(product))}">See the demo</a>`
+    : '';
+  return `<p class="from">${escapeHtml(product.name)}</p>
+    <a class="button" data-act="${escapeHtml(id)}" href="${escapeHtml(siteUrl(product))}">${escapeHtml(act.label)}</a>${demo}`;
+}
+
+const allHtml = (products) => `<ul class="all">${products.map((product) =>
+  `<li><a href="${escapeHtml(siteUrl(product))}">${escapeHtml(product.name)}</a></li>`).join('')}</ul>`;
+
+function beatHtml(beat, index, products) {
   const heading = index === 0 ? 'h1' : 'h2';
-  const buttons = links.map(linkHtml).join('');
-  return `<section class="scene ${side}">
-    <div class="copy"><${heading}>${escapeHtml(title)}</${heading}><p>${escapeHtml(text)}</p>${buttons}</div>
+  return `<section class="scene">
+    <div class="copy"><${heading}>${escapeHtml(beat.title)}</${heading}><p>${escapeHtml(beat.text)}</p>
+    ${beat.act ? actionsHtml(beat, products) : ''}${beat.showsAll ? allHtml(products) : ''}</div>
   </section>`;
 }
 
-export const storyHtml = (scenes) => scenes.map(sceneHtml).join('');
+export const storyHtml = (beats, products) => beats.map((beat, index) => beatHtml(beat, index, products)).join('');

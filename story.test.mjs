@@ -1,26 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { intro, products } from './products.js';
-import { buildScenes, linksFor, storyHtml } from './story.js';
+import { beats } from './beats.js';
+import { products } from './products.js';
+import { demoUrl, siteUrl, storyHtml } from './story.js';
 import { demos } from './demo-content.js';
 
-const scenes = buildScenes(intro, products);
-
-test('every scene has words, a model file and a complete pose', () => {
-  for (const { title, text, model, pose } of scenes) {
+test('every beat has words, a place and a frame', () => {
+  for (const { title, text, at, via = [], facing, frame, view } of beats) {
     assert.ok(title && text, title);
-    assert.ok(existsSync(new URL(model, import.meta.url)), model);
-    for (const key of ['open', 'turn', 'distance', 'lookY', 'shiftX', 'shiftY']) {
-      assert.ok(Number.isFinite(pose[key]), `${title}: ${key}`);
-    }
-    assert.ok(pose.open >= 0 && pose.open <= 1, title);
-    assert.match(pose.colour, /^#[0-9a-f]{6}$/);
+    for (const value of [...at, ...via.flat(), facing, frame.x, frame.y, frame.z, frame.width, frame.height, view.yaw, view.pitch]) assert.ok(Number.isFinite(value), title);
   }
 });
 
-test('each product is linked from its first and last screen', () => {
-  assert.equal(scenes.filter((scene) => scene.links.length).length, products.length * 2);
+test('each bus journey starts from a stop on foot and ends on foot', () => {
+  const riding = beats.map((beat, index) => (beat.by === 'bus' ? index : -1)).filter((index) => index >= 0);
+  assert.ok(riding[0] > 0);
+  assert.equal(beats[riding.at(-1)].pose === 'sit', false);
+});
+
+test('the story offers every product exactly once', () => {
+  const offered = beats.filter(({ act }) => act).map(({ act }) => act.slug);
+  assert.deepEqual(offered.sort(), products.map(({ slug }) => slug).sort());
 });
 
 test('every product has a demo with real screen files, and live links are https', () => {
@@ -30,13 +31,14 @@ test('every product has a demo with real screen files, and live links are https'
     for (const { file } of demo.screens) {
       assert.ok(existsSync(new URL(`./demos/${product.slug}/${file}.webp`, import.meta.url)), `${product.slug}/${file}`);
     }
-    assert.equal(linksFor(product)[0].url, `./demo.html?p=${product.slug}`);
     if (product.url) assert.equal(new URL(product.url).protocol, 'https:');
+    assert.equal(siteUrl(product), product.url ?? demoUrl(product));
   }
 });
 
-test('renders one section per scene and escapes the words', () => {
-  const html = storyHtml([{ ...scenes[0], title: '<b>' }, ...scenes.slice(1)]);
-  assert.equal(html.match(/<section/g).length, scenes.length);
+test('renders one section per beat, a link per action and escapes the words', () => {
+  const html = storyHtml([{ ...beats[0], title: '<b>' }, ...beats.slice(1)], products);
+  assert.equal(html.match(/<section/g).length, beats.length);
+  assert.equal(html.match(/data-act=/g).length, products.length);
   assert.ok(html.includes('<h1>&lt;b&gt;</h1>'));
 });
