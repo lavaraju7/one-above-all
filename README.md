@@ -1,6 +1,6 @@
 # One Above All
 
-A story you scroll through: a boy walks past a TV, a book on a table, a toolbox, a microphone and a new city, and each one opens one of our products. Plain HTML, CSS and JavaScript with three.js (from a CDN); no build step.
+A story you scroll through: a boy walks past a TV, a book on a table, a toolbox, a microphone, a new city and the room he finds there, and each one opens one of our products. Plain HTML, CSS and JavaScript with three.js (from a CDN); no build step.
 
 - Run: `npm start`, then open http://localhost:4180
 - Test: `npm test`

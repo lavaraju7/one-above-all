@@ -31,6 +31,8 @@ export const BUS_LEAVES_IN = LEAVING.seconds;
 // Ground that stands above 0: [x from, x to, z from, z to, height]. Match the rugs, paths and steps in blender/.
 const RAISED = [
   [1.4, 4.5, -1.3, 0.9, 0.018], [7.55, 10.75, -1.1, 1.0, 0.018], [20.4, 23, -1.2, 0.8, 0.018],
+  [98.05, 100.45, -13.65, -11.35, 0.168], [88.8, 101.7, -14.6, -9.6, 0.15],
+  [88.9, 91.1, -9.6, -9.25, 0.15], [88.9, 91.1, -9.25, -8.95, 0.075],
   [24, 28.6, 0.45, 1.6, 0.015], [27.4, 28.6, -3.1, 0.45, 0.014], [28.6, 34.4, -3.1, -1.3, 0.03],
 ];
 const groundAt = (x, z) => RAISED.find(([x0, x1, z0, z1]) => x > x0 && x < x1 && z > z0 && z < z1)?.[4] ?? 0;
@@ -40,6 +42,7 @@ const busFloorAt = (x, z) => {
   return inwards < TREAD.outer ? TREAD.height : groundAt(x, z);
 };
 
+const SEATED = ['sit', 'type'];
 const SECONDS = { pose: 0.7, sit: 1.1, lift: 1.3, drive: 3.4 };
 // He pauses this long at each end of a leg.
 const REST_SECONDS = 0.25;
@@ -129,7 +132,7 @@ class Leg {
   pose(from, to) {
     if (from === to) return;
     const still = this.still();
-    const isSitting = from === 'sit' || to === 'sit';
+    const isSitting = SEATED.includes(from) !== SEATED.includes(to);
     const { suitcase } = this;
     this.add(isSitting ? SECONDS.sit : SECONDS.pose, (p) => ({ ...still, suitcase, pose: { from, to, amount: ease(p) } }));
   }
@@ -185,6 +188,10 @@ function legBetween(from, to, suitcase, stops) {
   if (to.fetch) {
     leg.walk(to.fetch.via, to.fetch.facing);
     leg.handle(true);
+  }
+  if (to.drop) {
+    leg.walk(to.drop.via, to.drop.facing, to.drop.viaBack);
+    leg.handle(false);
   }
   leg.walk([...(to.via ?? []), to.at], to.facing, [...(to.viaBack ?? to.via ?? []), to.at]);
   if (to.luggage) leg.handle(false);

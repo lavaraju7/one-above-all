@@ -44,11 +44,22 @@ const NARROW = { usableWidth: 0.92, usableHeight: 0.46, shiftX: 0, shiftY: -0.2 
 // Where the rooms stand. The other scenes are already in place in their files.
 const ROOM_PLACES = {
   'tv-room': [3, 0, -0.1], 'sitting-room': [9, 0, -0.1], 'work-room': [15, 0, -0.1], bedroom: [21, 0, -0.1],
+  // Matches NEW_ROOM in blender/outside.py.
+  'new-room': [97.7, 0.15, -12.1],
 };
 const HOME_END = 24;
+// Where his room in the city begins, coming down the street, and its open front.
+const NEW_ROOM_START = 93.7;
+const NEW_ROOM_FRONT = -9.6;
 
 const TV = { x: 1.8, y: 0.68, z: -2.2, turn: 0.14, scale: 1.3 };
 const TOOLBOX = { x: 15.45, y: 0.7425, z: -1.95, scale: 1.15 };
+// In his new room, measured from its middle. These match new_room() in blender/home.py.
+const MONITOR = { x: -0.42, y: 1.0825, z: -2.049, width: 0.7, height: 0.4 };
+const DESK_LAPTOP = { x: -1.1, y: 0.7425, z: -1.93, turn: 0 };
+const TABLE_LAPTOP = { x: 2.33, y: 0.567, z: -1.4, turn: -0.75 };
+const TRIP_BOARD = { x: 3.22, y: 1.46, z: -2.468, width: 1.12, height: 0.84 };
+const LID_LEAN = THREE.MathUtils.degToRad(20);
 const BOOK_ON_TABLE = new THREE.Vector3(8.98, 0.445, -0.6);
 const BOOK_IN_HANDS = new THREE.Vector3(9.0, 0.98, -1.17);
 
@@ -86,8 +97,26 @@ async function buildWorld(scene, loader) {
   const memory = props.memory();
   memory.position.set(78.85, 2.25, -2.5);
   const hint = props.hint();
-  scene.add(tv, microphone, book.object, phone.object, memory, hint);
-  return { boy, tv, toolbox, setLidOpen, microphone, book, phone, memory, suitcase, hint };
+
+  const newRoom = new THREE.Group();
+  newRoom.position.set(...ROOM_PLACES['new-room']);
+  const placed = (object, { x, y, z, turn = 0 }) => {
+    object.position.set(x, y, z);
+    object.rotation.y = turn;
+    newRoom.add(object);
+    return object;
+  };
+  const code = props.codeScreen(MONITOR.width, MONITOR.height);
+  placed(code.object, MONITOR);
+  placed(props.laptopScreen(code.object.material.map, LID_LEAN), DESK_LAPTOP);
+  const reader = placed(props.laptopScreen(props.pictureFrom('./demos/personal-read-assistant/reader.webp'), LID_LEAN), TABLE_LAPTOP);
+  // Easier to hit than the screen itself.
+  reader.add(props.clickBox(0.42, 0.32, 0.3, 0, 0.12, 0.05));
+  const trip = props.tripBoard(TRIP_BOARD.width, TRIP_BOARD.height);
+  placed(trip.object, TRIP_BOARD);
+
+  scene.add(tv, microphone, book.object, phone.object, memory, hint, newRoom);
+  return { boy, tv, toolbox, setLidOpen, microphone, book, phone, memory, suitcase, hint, newRoom, code, reader, trip };
 }
 
 /** The bus, with wheels that roll. */
@@ -126,7 +155,7 @@ function readBook(t) {
 
 // Where a click counts for each beat, and where the pulsing ring sits.
 // closeUp: where the camera moves when it is clicked, so the screen can be read.
-const targetsFor = ({ tv, book, toolbox, microphone, phone }) => ({
+const targetsFor = ({ tv, book, toolbox, microphone, phone, code, reader, trip }) => ({
   tv: { object: tv, hint: [2.05, 1.22, -1.85],
     closeUp: { x: 1.76, y: 1.0, z: -1.95, width: 0.75, height: 0.56, yaw: TV.turn, pitch: 0.05 } },
   book: { object: book.object, hint: [9.08, 0.52, -0.6],
@@ -137,6 +166,12 @@ const targetsFor = ({ tv, book, toolbox, microphone, phone }) => ({
     closeUp: { x: 21.35, y: 1.4, z: -0.6, width: 1.6, height: 1.1, yaw: 0.1, pitch: 0.08 } },
   phone: { object: phone.object, hint: [78.27, 1.37, -2.72], hintScale: 0.24,
     closeUp: { x: 78.2, y: 1.28, z: -2.7, width: 0.28, height: 0.2, yaw: 0.25, pitch: 0.5 } },
+  code: { object: code.object, hint: [97.62, 1.5, -14.05],
+    closeUp: { x: 97.28, y: 1.23, z: -14.1, width: 0.8, height: 0.5, yaw: 0.12, pitch: 0.06 } },
+  read: { object: reader, hint: [100.0, 1.16, -13.4], hintScale: 0.7,
+    closeUp: { x: 100.01, y: 0.85, z: -13.5, width: 0.42, height: 0.27, yaw: -0.68, pitch: 0.3 } },
+  trip: { object: trip.object, hint: [101.4, 2.0, -14.5],
+    closeUp: { x: 100.92, y: 1.61, z: -14.55, width: 1.3, height: 0.95, yaw: 0.08, pitch: 0.04 } },
 });
 
 /**
@@ -314,12 +349,16 @@ export async function mountStage(canvas, beats, getPosition, onActivate) {
     poseBoy(moment, { hold, stretch: taking.stretch, seconds: clock });
     sun.target.position.set(x, y + 0.9, z);
     sun.position.copy(sun.target.position).add(SUN);
-    scene.environment = x < HOME_END ? indoors : outdoors;
+    // How far inside his new room he is. He goes in from the hall, which is behind the front of the house.
+    const inNewRoom = z < NEW_ROOM_FRONT ? ease(clamp01((x - NEW_ROOM_START + 1.5) / 3)) : 0;
+    scene.environment = x < HOME_END || inNewRoom > 0.5 ? indoors : outdoors;
     // Eyes adjust as he steps out of the door.
-    renderer.toneMappingExposure = lerp(EXPOSURE.indoors, EXPOSURE.outdoors, ease(clamp01((x - HOME_END + 1.5) / 4)));
+    renderer.toneMappingExposure = lerp(EXPOSURE.indoors, EXPOSURE.outdoors, ease(clamp01((x - HOME_END + 1.5) / 4)) * (1 - inNewRoom));
 
     // The things he uses.
     parts.setLidOpen(acting('tools'));
+    parts.code.setFound(acting('code'));
+    parts.trip.setJoined(acting('trip'));
     parts.suitcase.position.set(moment.suitcase.x, moment.suitcase.y, moment.suitcase.z);
     parts.suitcase.rotation.y = moment.suitcase.facing - Math.PI / 2;
     // The phone comes out of his pocket as his hand comes up.

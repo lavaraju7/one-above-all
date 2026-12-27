@@ -25,7 +25,7 @@ test('every beat names scenes that exist', () => {
 test('at a beat only its own scenes are needed, on the way both ends are', () => {
   assert.deepEqual(scenesAt(beats, indexOf('phone')), ['city']);
   assert.deepEqual(scenesAt(beats, indexOf('book') + 0.5), ['sitting-room', 'work-room']);
-  assert.deepEqual(scenesAt(beats, beats.length - 1), ['city']);
+  assert.deepEqual(scenesAt(beats, beats.length - 1), ['new-room', 'city']);
   assert.ok(scenesAt(beats, 0).includes('tv-room'));
 });
 

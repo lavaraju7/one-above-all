@@ -18,12 +18,15 @@ from kit import MADE, at, block, finish, furnish, picture_material, reset, rod, 
 
 HOME_END = 24.0
 CITY_START = 62.0
-WORLD_END = 112.0
+WORLD_END = 118.0
 # Matches ROAD_Z in stage.js.
 ROAD_Z = -5.2
 ROAD_NEAR, ROAD_FAR = -3.4, -7.0
 FACADE = -9.6
 HOUSE_X = 90.0
+# Where his room stands, open to the street like his old home: x from and to, and how far back. Matches new_room() in
+# blender/home.py and its place in stage.js.
+NEW_ROOM = (93.7, 101.7, 5.0)
 
 
 def paint(name, colour, roughness=0.6, metallic=0.0):
@@ -384,16 +387,23 @@ def nestspace():
     block("house-band", (left - 0.04, 3.0, front), (right + 0.04, 3.16, front + 0.1), trim)
     # The hall behind the open door, with a lamp on.
     warm = paint("hall", (0.72, 0.55, 0.36), roughness=0.9)
-    block("hall-back", (hall[0] - 0.6, 0, front - 2.6), (hall[1] + 0.6, 3.1, front - 2.5), warm)
-    for side, x in (("l", hall[0] - 0.6), ("r", hall[1] + 0.5)):
-        block(f"hall-{side}", (x, 0, front - 2.5), (x + 0.1, 3.1, front - 0.3), warm)
-    block("hall-floor", (hall[0] - 0.6, 0, front - 2.5), (hall[1] + 0.6, 0.15, front), surface("hall-oak", "laminate_floor_02", tile=2.0))
+    # It turns right, to the doorway of his room in the side of the house.
+    side = NEW_ROOM[0] - 0.07
+    block("hall-back", (hall[0] - 0.6, 0, front - 2.6), (side, 3.1, front - 2.5), warm)
+    block("hall-l", (hall[0] - 0.6, 0, front - 2.5), (hall[0] - 0.5, 3.1, front - 0.3), warm)
+    block("hall-floor", (hall[0] - 0.6, 0, front - 2.5), (side, 0.15, front), surface("hall-oak", "laminate_floor_02", tile=2.0))
+    room_door = (front - NEW_ROOM[2] / 2 + 0.55, front - NEW_ROOM[2] / 2 + 1.55)
+    block("house-side-near", (right - 0.15, 0, room_door[1]), (side, 3.1, front - 0.3), cream)
+    block("house-side-far", (right - 0.15, 0, front - 6), (side, 3.1, room_door[0]), cream)
+    block("house-side-over", (right - 0.15, 2.2, room_door[0]), (side, 3.1, room_door[1]), cream)
+    # What his room stands on.
+    block("room-base", (NEW_ROOM[0] - 0.07, 0, front - NEW_ROOM[2]), (NEW_ROOM[1] + 0.07, 0.03, front), trim)
     lamp = bpy.data.objects.new("hall-lamp", bpy.data.lights.new("hall-lamp", "POINT"))
     lamp.data.energy, lamp.data.color, lamp.data.shadow_soft_size = 70, (1, 0.72, 0.42), 0.15
     lamp.location = at(HOUSE_X, 2.5, front - 1.3)
     bpy.context.collection.objects.link(lamp)
     leaf = block("house-door-leaf", (0, 0.17, -0.03), (1.05, 2.33, 0.03), wood, bevel=0.008)
-    leaf.rotation_euler = (0, 0, math.radians(68))
+    leaf.rotation_euler = (0, 0, math.radians(82))
     leaf.location += at(hall[0] + 0.06, 0, front - 0.18)
     for x in hall:
         block(f"door-post{x}", (x - 0.07, 0.15, front - 0.1), (x + 0.07, 2.42, front + 0.06), trim, bevel=0.008)
@@ -434,9 +444,8 @@ def city():
     building("c", 71.6, 5.6, 3, "sky", 2, balcony_on=(2,))
     building("d", 77.4, 5.8, 4, "rose", 3)
     building("e", 83.2, 5.6, 3, "sage", 2, balcony_on=(2,), brick=True)
-    building("f", 97.0, 6.4, 4, "lime", 3, balcony_on=(2, 3))
-    building("g", 103.6, 6.6, 3, "ochre", 3)
-    building("h", 110.2, 6.4, 4, "sky", 3)
+    building("g", 105.2, 6.6, 3, "ochre", 3)
+    building("h", 111.8, 6.4, 4, "sky", 3)
     red, ink = paint("sign-red", (0.42, 0.02, 0.018), roughness=0.45), paint("sign-white", (0.8, 0.8, 0.76))
     blue, green = paint("sign-blue", (0.02, 0.08, 0.25), roughness=0.45), paint("sign-green", (0.02, 0.16, 0.07), roughness=0.45)
     yellow, black = paint("sign-yellow", (0.75, 0.42, 0.02), roughness=0.45), paint("ink", (0.02, 0.02, 0.02))
@@ -444,11 +453,11 @@ def city():
     for name, x, colour in (("c-door", 70.6, (0.1, 0.05, 0.03)), ("d-door", 77.4, (0.05, 0.1, 0.12)), ("e-door", 82.2, (0.12, 0.05, 0.03))):
         door(name, x, front, colour)
     for name, x, width, colour in (("a-shop", 58.5, 3.0, (0.12, 0.2, 0.3)), ("b-shop1", 63.9, 2.4, (0.3, 0.3, 0.3)), ("b-shop2", 67.0, 2.4, (0.1, 0.25, 0.2)),
-                                   ("d-shop", 75.6, 1.6, (0.3, 0.3, 0.3)), ("f-shop", 97.0, 4.0, (0.1, 0.2, 0.32)), ("g-shop", 103.6, 3.0, (0.3, 0.12, 0.08))):
+                                   ("d-shop", 75.6, 1.6, (0.3, 0.3, 0.3)), ("g-shop", 105.2, 3.0, (0.3, 0.12, 0.08))):
         shutter(name, x, front, width, colour)
     board("tea", "TEA STALL", 63.9, 2.72, front, 2.6, 0.42, yellow, black, 0.32)
     board("medical", "MEDICALS", 67.0, 2.72, front, 2.6, 0.42, green, ink, 0.32)
-    board("general", "GENERAL STORE", 97.0, 2.72, front, 4.2, 0.42, blue, ink, 0.32)
+    board("general", "GENERAL STORE", 105.2, 2.72, front, 4.2, 0.42, blue, ink, 0.32)
     board("pg-c", "SAI PG FOR MEN", 71.9, 2.8, front + 0.03, 4.2, 0.5, blue, ink, 0.36)
     board("pg-d", "CITY PG", 77.4, 2.8, front + 0.03, 2.8, 0.5, blue, ink, 0.38)
     board("pg-e", "HOSTEL", 82.8, 2.8, front + 0.03, 2.8, 0.5, blue, ink, 0.38)
@@ -458,18 +467,18 @@ def city():
     nestspace()
     skyline()
 
-    for x in (66.5, 81.4, 94.5, 106.5):
+    for x in (66.5, 81.4, 107.5):
         furnish("street_lamp_01", x, 0, ROAD_FAR - 0.55, detail=0.25)
-    pole_line((60, 74.7, 101), ROAD_FAR - 0.7)
+    pole_line((60, 74.7, 104.6), ROAD_FAR - 0.7)
     wood, iron = paint("bench-wood", (0.3, 0.17, 0.08), roughness=0.7), paint("rail", (0.05, 0.05, 0.055), roughness=0.5)
-    for x in (68.4, 92.8):
+    for x in (68.4, 92.4):
         for slat in range(4):
             block(f"bench{x}{slat}", (x - 0.8, 0.44, FACADE + 0.75 + slat * 0.11), (x + 0.8, 0.47, FACADE + 0.84 + slat * 0.11), wood, bevel=0.006)
         for dx in (-0.6, 0.6):
             block(f"bench-leg{x}{dx}", (x + dx - 0.03, 0, FACADE + 0.77), (x + dx + 0.03, 0.44, FACADE + 1.15), iron)
     leaves = Cards("leaves-trees", "leaf-card.png")
     soil = paint("soil", (0.07, 0.05, 0.035), roughness=1)
-    for index, x in enumerate((62.6, 69.2, 76.15, 95.3, 98.8, 107.5)):
+    for index, x in enumerate((62.6, 69.2, 76.15, 103.2, 109.5)):
         block(f"bed{index}", (x - 0.5, 0, ROAD_FAR - 1.25), (x + 0.5, 0.02, ROAD_FAR - 0.35), soil)
         # Slim, so the leaves clear the house fronts on one side and the bus on the other.
         tree(f"street-tree{index}", x, ROAD_FAR - 0.95, 4.6 + (index % 3) * 0.3, leaves, seed=500 + index, cards=110, spread=0.19, leaf=(0.07, 0.11))
@@ -499,6 +508,8 @@ def main():
     view = dict(VIEWS[name])
     if "house" in sys.argv:
         view.update(eye=(91.5, 2.0, 1.5), target=(90, 2.2, -9))
+    if "room" in sys.argv:
+        view.update(eye=(97, 2.4, 1), target=(96, 1.8, -10))
     if "road" in sys.argv:
         view.update(eye=(48, 2.4, 8), target=(46, 2.0, -5))
     # Sunlit scenes need fewer samples than rooms do.

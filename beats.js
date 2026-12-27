@@ -4,6 +4,7 @@
 //   viaBack the same, for scrolling back, where the suitcase needs room on his other side
 //   by      'bus' if he travels here on the bus instead of walking
 //   luggage he has his suitcase with him here; `fetch` is where he picks it up on the way
+//   drop    the other way round: where he puts it down on the way
 //   pose    what he does there, see POSES in boy.js
 //   facing  where he turns once he arrives, in radians (0 = towards the viewer, positive = to the right)
 //   frame   what the camera must show: centre x, y, z, and width and height (narrowWidth on a phone)
@@ -17,6 +18,9 @@ const INDOORS = { yaw: 0.16, pitch: 0.2 };
 const OUTDOORS = { yaw: 0.12, pitch: 0.08 };
 // The three PG beats happen on the same spot.
 const CITY_SPOT = [78, -2.4];
+// The doorway of his room in the city.
+const NEW_ROOM_X = 93.7;
+const intoNewRoom = (doorZ) => [[90.05, -8.7], [90.05, -10.6], [91.3, doorZ], ...door(NEW_ROOM_X, doorZ), [95.2, -11.24]];
 
 export const beats = [
   {
@@ -111,11 +115,49 @@ export const beats = [
   },
   {
     id: 'home',
-    scenes: ['city'],
+    scenes: ['city', 'new-room'],
     title: 'Found a room',
-    text: 'That is the walk. Visit anything you passed.',
-    at: [90.9, -8.4], via: [[86.2, -2.4], [86.2, -7.6]], pose: 'wave', facing: 0.2, luggage: true,
+    text: 'No broker, and the door is open. He takes his bag inside.',
+    at: [90.9, -8.4], via: [[86.2, -2.4], [86.2, -7.6]], pose: 'stand', facing: 0.2, luggage: true,
     frame: { x: 90, y: 2, z: -9, width: 6, height: 4, narrowWidth: 4 }, view: OUTDOORS,
+  },
+  {
+    id: 'code',
+    scenes: ['new-room', 'city'],
+    title: 'The new job',
+    text: 'He writes code now, and wants it to stay easy to change.',
+    at: [96.6, -13.42],
+    // The suitcase is on his right, so it needs the room on the other side of the doorway on the way back.
+    drop: { via: intoNewRoom(-11.24), viaBack: intoNewRoom(-10.98), facing: Math.PI / 2 },
+    via: [[95.8, -11.8], [96.02, -13.3]], pose: 'type', facing: Math.PI,
+    frame: { x: 96.95, y: 1.2, z: -13.3, width: 3.5, height: 2.4, narrowWidth: 2.4 }, view: INDOORS,
+    act: { slug: 'pragma', label: 'Check the code' },
+  },
+  {
+    id: 'read',
+    scenes: ['new-room', 'city'],
+    title: 'An evening with a book',
+    text: 'The book is on his laptop, and he can ask it questions.',
+    at: [99.14, -13.05], via: [[95.98, -13.3], [95.98, -12.2], [97.7, -11.3], [99.6, -11.7], [99.62, -12.65]], pose: 'sit', facing: 1.8,
+    frame: { x: 99.35, y: 1.1, z: -13.2, width: 3.3, height: 2.3, narrowWidth: 2.3 }, view: { yaw: -0.25, pitch: 0.2 },
+    act: { slug: 'personal-read-assistant', label: 'Open the reader' },
+  },
+  {
+    id: 'trip',
+    scenes: ['new-room', 'city'],
+    title: 'Where to next?',
+    text: 'His first holiday from work. He plans the stops on the wall.',
+    at: [100.45, -12.85], via: [[99.62, -12.65], [99.9, -12.1]], pose: 'think', facing: 2.6,
+    frame: { x: 100.6, y: 1.35, z: -13.6, width: 3.2, height: 2.2, narrowWidth: 2.1 }, view: { yaw: 0.08, pitch: 0.2 },
+    act: { slug: 'travel-itinerary', label: 'Plan the trip' },
+  },
+  {
+    id: 'end',
+    scenes: ['new-room', 'city'],
+    title: 'That is the walk',
+    text: 'Visit anything you passed.',
+    at: [100.45, -12.85], pose: 'wave', facing: 0.1,
+    frame: { x: 99.3, y: 1.1, z: -12.9, width: 5.2, height: 3.2, narrowWidth: 3.7 }, view: INDOORS,
     showsAll: true,
   },
 ];

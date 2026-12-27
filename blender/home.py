@@ -1,16 +1,17 @@
-"""Builds the rooms of his home. Each is six metres wide and has its origin in the middle of its floor.
+"""Builds the rooms of his home, six metres wide, and his new one, which is eight. Each has its origin in the middle of its floor.
 
 Run: blender --background --python blender/home.py -- <room> [preview | surroundings]
-where <room> is tv-room, sitting-room, work-room or bedroom. With only a room it bakes and exports it.
+where <room> is tv-room, sitting-room, work-room, bedroom or new-room. With only a room it bakes and exports it.
 """
 import math
 import sys
 from pathlib import Path
 
 import bpy
+from mathutils import Matrix
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from kit import ROOT, block, finish, furnish, ghost, poster, reset, rod, surface  # noqa: E402
+from kit import ROOT, at, block, finish, furnish, ghost, poster, reset, rod, surface  # noqa: E402
 
 DEMOS = ROOT / "demos"
 WIDTH, DEPTH, HEIGHT = 6.0, 5.0, 2.7
@@ -21,6 +22,10 @@ BACK, FRONT = -DEPTH / 2, DEPTH / 2
 DOOR = (0.55, 1.55)
 DOOR_HEIGHT = 2.05
 WINDOW_BOTTOM, WINDOW_TOP, WINDOW_WIDTH = 0.95, 2.2, 1.5
+# His new room is wider. Matches NEW_ROOM in blender/outside.py.
+NEW_HALF = 4.0
+# How far back a laptop's lid leans.
+LID_LEAN = math.radians(20)
 PLASTER = (0.62, 0.56, 0.47)
 
 
@@ -32,9 +37,9 @@ def plaster():
     return bpy.data.materials.get("plaster") or surface("plaster", colour=PLASTER, roughness=0.92)
 
 
-def side_wall(side):
+def side_wall(side, half=HALF):
     """A wall across the house with a doorway in it. side is -1 for the left one, 1 for the right."""
-    name, x = ("west" if side < 0 else "east"), side * HALF
+    name, x = ("west" if side < 0 else "east"), side * half
     a, b = x - WALL / 2, x + WALL / 2
     wall, white = plaster(), trim()
     return [
@@ -49,15 +54,15 @@ def side_wall(side):
     ]
 
 
-def shell(colour, floor, window):
+def shell(colour, floor, window, half=HALF):
     """The floor and the back wall, with a window centred at x = window."""
     accent, white = surface("accent", colour=colour, roughness=0.9), trim()
-    block("floor", (-HALF, -0.12, BACK), (HALF, 0, FRONT), floor)
+    block("floor", (-half, -0.12, BACK), (half, 0, FRONT), floor)
     left, right = window - WINDOW_WIDTH / 2, window + WINDOW_WIDTH / 2
     low, high = WINDOW_BOTTOM, WINDOW_TOP
     outer = BACK - WALL
-    block("wall-left", (-HALF, 0, outer), (left, HEIGHT, BACK), accent)
-    block("wall-right", (right, 0, outer), (HALF, HEIGHT, BACK), accent)
+    block("wall-left", (-half, 0, outer), (left, HEIGHT, BACK), accent)
+    block("wall-right", (right, 0, outer), (half, HEIGHT, BACK), accent)
     block("wall-below", (left, 0, outer), (right, low, BACK), accent)
     block("wall-above", (left, high, outer), (right, HEIGHT, BACK), accent)
     for name, a, b in (
@@ -67,8 +72,8 @@ def shell(colour, floor, window):
         ("jamb-r", (right, low, BACK - 0.02), (right + 0.08, high, BACK + 0.03)),
         ("mullion", (window - 0.025, low, outer + 0.03), (window + 0.025, high, outer + 0.08)),
         ("transom", (left, high - 0.42, outer + 0.03), (right, high - 0.38, outer + 0.08)),
-        ("skirting", (-HALF, 0, BACK), (HALF, 0.11, BACK + 0.02)),
-        ("coping", (-HALF, HEIGHT, outer - 0.02), (HALF, HEIGHT + 0.05, BACK + 0.02)),
+        ("skirting", (-half, 0, BACK), (half, 0.11, BACK + 0.02)),
+        ("coping", (-half, HEIGHT, outer - 0.02), (half, HEIGHT + 0.05, BACK + 0.02)),
     ):
         block(name, a, b, white, bevel=0.008)
 
@@ -81,12 +86,17 @@ def rug(low, high, tile=1.3):
     block("rug", (low[0], 0, low[1]), (high[0], 0.018, high[1]), surface("rug", "dirty_carpet", tile=tile), bevel=0.006)
 
 
+def end_wall(side, half=HALF):
+    """The wall where a home ends: no doorway."""
+    x = side * half
+    a, b = x - WALL / 2, x + WALL / 2
+    block("end-wall", (a, 0, BACK), (b, HEIGHT, DOOR[1] + 0.25), plaster())
+    block("end-coping", (a - 0.02, HEIGHT, BACK), (b + 0.02, HEIGHT + 0.05, DOOR[1] + 0.27), trim(), bevel=0.008)
+
+
 def tv_room():
     shell((0.42, 0.2, 0.1), oak(), window=1.2)
-    # The house ends here, so this wall has no doorway.
-    block("end-wall", (-HALF - WALL / 2, 0, BACK), (-HALF + WALL / 2, HEIGHT, DOOR[1] + 0.25), plaster())
-    block("end-coping", (-HALF - WALL / 2 - 0.02, HEIGHT, BACK), (-HALF + WALL / 2 + 0.02, HEIGHT + 0.05, DOOR[1] + 0.27), trim(),
-          bevel=0.008)
+    end_wall(-1)
     ghost(side_wall(1))
     rug((-1.6, -1.2), (1.5, 1.0))
     furnish("modern_wooden_cabinet", -1.2, 0, -2.18, detail=0.6)
@@ -195,7 +205,53 @@ def bedroom():
     poster("interview", DEMOS / "vaagmi" / "practice.webp", 2.1, 1.75, BACK, 0.88, 0.55)
 
 
-ROOMS = {"tv-room": tv_room, "sitting-room": sitting_room, "work-room": work_room, "bedroom": bedroom}
+def monitor(x, y, z):
+    """A screen on a stand, showing nothing: the page paints its picture. Matches MONITOR in stage.js."""
+    black = surface("monitor-black", colour=(0.015, 0.015, 0.017), roughness=0.4)
+    block("monitor", (x - 0.36, y + 0.13, z - 0.03), (x + 0.36, y + 0.55, z), black, bevel=0.006)
+    rod("monitor-neck", (x, y, z - 0.05), (x, y + 0.3, z - 0.05), 0.018, black)
+    block("monitor-foot", (x - 0.13, y, z - 0.14), (x + 0.13, y + 0.012, z + 0.06), black, bevel=0.004)
+
+
+def laptop(name, x, y, z, turn):
+    """An open laptop whose hinge is at x, z. Turned like the page turns things, in radians. Matches LAPTOP in stage.js."""
+    grey = surface(f"{name}-shell", colour=(0.32, 0.33, 0.35), roughness=0.4)
+    keys = surface(f"{name}-keys", colour=(0.02, 0.02, 0.022), roughness=0.6)
+    parts = [
+        block(f"{name}-base", (-0.17, 0, 0), (0.17, 0.016, 0.235), grey, bevel=0.004),
+        block(f"{name}-board", (-0.145, 0.016, 0.03), (0.145, 0.018, 0.14), keys),
+        block(f"{name}-pad", (-0.05, 0.016, 0.155), (0.05, 0.0172, 0.222), surface(f"{name}-pad", colour=(0.25, 0.26, 0.28), roughness=0.3)),
+    ]
+    lid = block(f"{name}-lid", (-0.17, 0, -0.008), (0.17, 0.225, 0), grey, bevel=0.003)
+    lid.data.transform(Matrix.Translation(at(0, 0.014, 0)) @ Matrix.Rotation(-LID_LEAN, 4, "X"))
+    for obj in [*parts, lid]:
+        obj.data.transform(Matrix.Translation(at(x, y, z)) @ Matrix.Rotation(turn, 4, "Z"))
+
+
+def new_room():
+    """The room he finds in the city: a bed, a desk to work at, a chair to read in and a board to plan trips on."""
+    half = NEW_HALF
+    shell((0.31, 0.24, 0.11), oak(), window=1.35, half=half)
+    side_wall(-1, half)
+    end_wall(1, half)
+    rug((0.35, -1.55), (2.75, 0.75))
+    furnish("vintage_day_bed", -2.82, 0, -1.98, scale=1.08)
+    furnish("WoodenTable_01", -0.75, 0, -1.95, scale=1.35)
+    desk = 0.55 * 1.35
+    monitor(-0.42, desk, -2.05)
+    laptop("desk-laptop", -1.1, desk, -1.93, 0)
+    furnish("binder_notebook", 0.02, desk, -1.8, turn=-15, detail=0.3)
+    furnish("dining_chair_02", -1.1, 0, -0.86, turn=180, detail=0.5)
+    furnish("modern_arm_chair_01", 0.95, 0.018, -0.84, turn=103, scale=0.9)
+    furnish("side_table_01", 2.25, 0.018, -1.3)
+    laptop("table-laptop", 2.33, 0.567, -1.4, -0.75)
+    furnish("potted_plant_01", 2.25, 0, -2.1, scale=0.9, detail=0.3)
+    # The board on the wall. The page paints the trip on it.
+    walnut = surface("board-frame", colour=(0.09, 0.045, 0.025), roughness=0.4)
+    block("board", (2.62, 1.0, BACK), (3.82, 1.92, BACK + 0.03), walnut, bevel=0.006)
+
+
+ROOMS = {"tv-room": tv_room, "sitting-room": sitting_room, "work-room": work_room, "bedroom": bedroom, "new-room": new_room}
 
 
 def main():

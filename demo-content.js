@@ -42,4 +42,30 @@ export const demos = {
       { file: 'improve', title: 'Improve', caption: 'After the first recordings: what to work on, and how your pace and filler words move.' },
     ],
   },
+  pragma: {
+    summary: 'A Claude Code plugin that keeps code easy to change, by checking JavaScript, TypeScript and Python files as Claude writes them.',
+    note: 'The code is a small sample. The findings are what Pragma really says about it.',
+    screens: [
+      { file: 'findings', title: 'Findings', caption: 'Each one names the principle, the line and what to do instead. It never blocks an edit.' },
+      { file: 'scan', title: 'Whole project', caption: 'The same checks over a folder of JavaScript, TypeScript or Python.' },
+      { file: 'modes', title: 'Modes', caption: 'Choose how much it says, project by project.' },
+    ],
+  },
+  'personal-read-assistant': {
+    summary: 'Read your PDFs and e-books, take notes, and ask questions about what is in them.',
+    note: 'The books, the note and the answer shown are sample data.',
+    screens: [
+      { file: 'reader', title: 'Ask', caption: 'Ask a question and see the passages the answer comes from.' },
+      { file: 'library', title: 'Library', caption: 'Import a PDF or EPUB and it joins your shelf.' },
+      { file: 'notes', title: 'Notes', caption: 'Notes, highlights and bookmarks, each tied to its page.' },
+    ],
+  },
+  'travel-itinerary': {
+    summary: 'Plan trips and keep their dates, people and costs together.',
+    note: 'The trips and prices shown are sample data.',
+    screens: [
+      { file: 'dashboard', title: 'Dashboard', caption: 'Recent and upcoming trips, with what they have cost so far.' },
+      { file: 'create', title: 'A new trip', caption: 'Name it, set the dates and choose who can see it.' },
+    ],
+  },
 };

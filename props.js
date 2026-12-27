@@ -36,9 +36,7 @@ const solid = (width, height, depth, colour) =>
 
 /** The picture on the TV, placed over the glass in that model's own coordinates. */
 export function tvPicture(url) {
-  const texture = new THREE.TextureLoader().load(url);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  const picture = panel(0.395, 0.3, texture);
+  const picture = panel(0.395, 0.3, pictureFrom(url));
   picture.position.set(-0.07, 0.245, 0.205);
   return picture;
 }
@@ -182,4 +180,127 @@ export function hint() {
   );
   ring.renderOrder = 1;
   return ring;
+}
+
+const CODE_FONT = '600 {size}px Consolas, Menlo, monospace';
+
+function line(context, text, x, y, size, colour, font = CODE_FONT) {
+  context.fillStyle = colour;
+  context.font = font.replace('{size}', size);
+  context.textAlign = 'left';
+  context.textBaseline = 'middle';
+  context.fillText(text, x, y);
+}
+
+/** Calls `show` with a whole number of steps, and only when that number changes. */
+function stepped(steps, show) {
+  let shown = 0;
+  return (amount) => {
+    const step = Math.round(amount * steps);
+    if (step !== shown) show((shown = step));
+  };
+}
+
+// The code on his screen, and what Pragma really says about it.
+const CODE = [
+  "import Redis from 'ioredis';", '',
+  "const REDIS_URL = 'redis://prod-cache-1.internal:6379';", '',
+  'export async function findOrder(db, id) {',
+  '  return db.query(`SELECT * FROM orders WHERE id = ${id}`);', '}',
+];
+const FINDINGS = [
+  ['P13 Stay Safe', 'Use a parameterised query', 5],
+  ['P6 Configuration', 'Move the address to the config module', 2],
+  ['P5 Decoupling', 'Depend on an interface, not on ioredis', 0],
+];
+
+/** What is on his screen at work: code, and the findings as they come in. `width` and `height` are in metres. */
+export function codeScreen(width, height) {
+  const screen = painted(1280, 736, (context, w, h, found = 0) => {
+    context.fillStyle = '#14161c';
+    context.fillRect(0, 0, w, h);
+    line(context, 'src/services/order.js', 40, 40, 28, '#8b93a7');
+    const marked = FINDINGS.slice(0, found).map(([, , at]) => at);
+    CODE.forEach((text, i) => {
+      const y = 100 + i * 46;
+      if (marked.includes(i)) {
+        context.fillStyle = '#4a1f26';
+        context.fillRect(0, y - 23, w, 46);
+      }
+      line(context, String(i + 1), 40, y, 30, '#565d70');
+      line(context, text, 96, y, 30, '#dfe3ee');
+    });
+    context.fillStyle = '#1d212b';
+    context.fillRect(0, 430, w, h - 430);
+    line(context, found ? `pragma: ${found} finding${found > 1 ? 's' : ''}` : 'pragma: watching', 40, 480, 36, '#fccb06');
+    FINDINGS.slice(0, found).forEach(([principle, advice], i) => {
+      line(context, principle, 40, 548 + i * 60, 32, '#ff8c82');
+      line(context, advice, 440, 548 + i * 60, 32, '#dfe3ee');
+    });
+  });
+  return { object: panel(width, height, screen.texture), setFound: stepped(FINDINGS.length, screen.repaint) };
+}
+
+/** An open laptop's screen. The group's origin is the hinge; `lean` is how far back the lid leans. */
+export function laptopScreen(map, lean) {
+  const lid = new THREE.Group();
+  const picture = panel(0.318, 0.199, map);
+  picture.position.set(0, 0.114, 0.0015);
+  lid.add(picture);
+  lid.position.y = 0.014;
+  lid.rotation.x = -lean;
+  const group = new THREE.Group();
+  group.add(lid);
+  return group;
+}
+
+export function pictureFrom(url) {
+  const texture = new THREE.TextureLoader().load(url);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+// The stops of his trip, on a board 1200 by 920.
+const STOPS = [['Fri', 'Train', 170, 640], ['Sat', 'Old fort', 420, 330], ['Sun', 'Lake', 720, 560], ['Mon', 'Home', 1010, 280]];
+
+/** The board where he plans a trip: notes with pins, and a string that joins them one by one. */
+export function tripBoard(width, height) {
+  const STEPS = 60;
+  const board = painted(1200, 920, (context, w, h, step = 0) => {
+    context.fillStyle = '#b98a58';
+    context.fillRect(0, 0, w, h);
+    // Cork is speckled. The same specks every time, so it does not flicker.
+    for (let i = 0; i < 1600; i += 1) {
+      context.fillStyle = i % 2 ? 'rgba(80, 45, 20, 0.22)' : 'rgba(235, 200, 150, 0.22)';
+      context.fillRect((i * 733) % w, (i * 397 + i * i * 7) % h, 7, 5);
+    }
+    words(context, 'WEEKEND TRIP', w / 2, 100, 84, '#3a1f10');
+    for (const [day, place, x, y] of STOPS) {
+      context.fillStyle = '#fbf4df';
+      context.fillRect(x - 125, y, 250, 200);
+      words(context, day, x, y + 75, 58, '#c0392b');
+      words(context, place, x, y + 145, 52, '#222222');
+    }
+    // The string follows the stops as far as it has got.
+    const along = (step / STEPS) * (STOPS.length - 1);
+    context.strokeStyle = '#c0392b';
+    context.lineWidth = 9;
+    context.beginPath();
+    STOPS.forEach(([, , x, y], i) => {
+      if (i === 0) context.moveTo(x, y + 14);
+      else if (i - 1 < along) {
+        const [, , fromX, fromY] = STOPS[i - 1];
+        const t = Math.min(along - i + 1, 1);
+        context.lineTo(lerp(fromX, x, t), lerp(fromY, y, t) + 14);
+      }
+    });
+    context.stroke();
+    for (const [, , x, y] of STOPS) {
+      context.fillStyle = '#fccb06';
+      context.beginPath();
+      context.arc(x, y + 14, 17, 0, Math.PI * 2);
+      context.fill();
+    }
+  });
+  return { object: panel(width, height, board.texture), setJoined: stepped(STEPS, board.repaint) };
 }

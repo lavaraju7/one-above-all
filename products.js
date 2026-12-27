@@ -7,4 +7,7 @@ export const products = [
   // No live link: the hosted site's listings API is failing.
   { name: 'NestSpace', slug: 'nestspace' },
   { name: 'Vaagmi', slug: 'vaagmi' },
+  { name: 'Pragma', slug: 'pragma' },
+  { name: 'Personal Read Assistant', slug: 'personal-read-assistant' },
+  { name: 'Travel Itinerary', slug: 'travel-itinerary' },
 ];

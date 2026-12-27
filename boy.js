@@ -60,6 +60,7 @@ const RIGHT_HAND = {
 const POSES = {
   stand: {},
   sit: { torso: -0.06, arms: [-0.3, 0, 0.02], forearms: [0.04, -0.28, 0] },
+  type: { torso: 0.1, head: 0.14, arms: [-0.42, 0, 0.02], forearms: [-0.8, -0.2, 0] },
   read: { torso: 0.05, head: 0.34, arms: [-0.3, 0, 0], forearms: [-0.95, -0.22, 0] },
   sad: { head: 0.36, torso: 0.1 },
   think: { head: -0.06 },
@@ -67,7 +68,7 @@ const POSES = {
   wave: {},
   speak: { head: -0.05, arms: [-0.35, 0, 0], forearms: [-0.8, -0.1, 0] },
 };
-const SEATED_POSES = ['sit', 'read'];
+const SEATED_POSES = ['sit', 'read', 'type'];
 // Standing, his arms hang straighter than the model's own resting pose.
 const HANGING = { arms: [0.05, 0, 0.07], forearms: [0.4, -0.2, 0] };
 const mirror = ([x, y, z]) => [x, -y, -z];
