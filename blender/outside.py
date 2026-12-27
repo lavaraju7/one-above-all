@@ -111,7 +111,7 @@ class Cards:
         bpy.context.collection.objects.link(bpy.data.objects.new(self.name, mesh))
 
 
-def tree(name, x, z, height, leaves, seed, cards=70, base=0.0):
+def tree(name, x, z, height, leaves, seed, cards=70, base=0.0, spread=0.3, leaf=(0.13, 0.2)):
     """A trunk that forks into boughs, under a crown of leaf pictures shaded as one rounded mass."""
     random.seed(seed)
     bark = paint("bark", (0.13, 0.095, 0.065), roughness=0.95)
@@ -122,7 +122,7 @@ def tree(name, x, z, height, leaves, seed, cards=70, base=0.0):
     for index in range(2):
         rod(f"{name}-trunk{index}", points[index], points[index + 1], girth * (1 - index * 0.2), bark, sides=12,
             end_radius=girth * (0.8 - index * 0.2))
-    radius = height * 0.3
+    radius = height * spread
     middle = Vector((x + lean, base + height - radius * 0.95, z))
     for bough in range(6):
         angle = bough * math.pi / 3 + random.uniform(-0.3, 0.3)
@@ -134,7 +134,7 @@ def tree(name, x, z, height, leaves, seed, cards=70, base=0.0):
     for _ in range(cards):
         direction = Vector([random.gauss(0, 1) for _ in range(3)]).normalized()
         spot = middle + random.choice(lumps) + Vector((direction.x, direction.y * 0.8, direction.z)) * radius * random.uniform(0.35, 0.68)
-        size = height * random.uniform(0.13, 0.2)
+        size = height * random.uniform(*leaf)
         spin = Euler((random.uniform(-0.6, 0.6), random.uniform(0, 6.3), random.uniform(0, 6.3))).to_matrix()
         # Its front faces out of the crown, so light falls on it the way the crown is lit.
         if (spin @ Vector((0, 0, 1))).dot(spot - middle) < 0:
@@ -406,7 +406,7 @@ def nestspace():
     balcony("house-balcony", HOUSE_X, 3.16, front, 2.6)
     window("house-balcony-door", HOUSE_X, 3.3, front, 1.1, 2.1, has_grille=False)
     roof = surface("roof", "clay_roof_tiles", tile=2.0)
-    slope = block("house-roof", (-3.95, -0.06, -2.2), (3.95, 0.06, 2.2), roof)
+    slope = block("house-roof", (-3.7, -0.06, -2.2), (3.7, 0.06, 2.2), roof)
     slope.rotation_euler = (math.radians(27), 0, 0)
     slope.location = at(HOUSE_X, 7.0, front - 1.45)
     board("nest-sign", "NestSpace", HOUSE_X, 2.76, front + 0.02, 2.5, 0.46, wood, paint("sign-white", (0.8, 0.8, 0.76)), 0.36)
@@ -469,9 +469,10 @@ def city():
             block(f"bench-leg{x}{dx}", (x + dx - 0.03, 0, FACADE + 0.77), (x + dx + 0.03, 0.44, FACADE + 1.15), iron)
     leaves = Cards("leaves-trees", "leaf-card.png")
     soil = paint("soil", (0.07, 0.05, 0.035), roughness=1)
-    for index, x in enumerate((62.6, 69.2, 75.5, 95.3, 100.4, 107.5)):
+    for index, x in enumerate((62.6, 69.2, 76.15, 95.3, 98.8, 107.5)):
         block(f"bed{index}", (x - 0.5, 0, ROAD_FAR - 1.25), (x + 0.5, 0.02, ROAD_FAR - 0.35), soil)
-        tree(f"street-tree{index}", x, ROAD_FAR - 0.8, 4.6 + (index % 3) * 0.5, leaves, seed=500 + index, cards=75)
+        # Slim, so the leaves clear the house fronts on one side and the bus on the other.
+        tree(f"street-tree{index}", x, ROAD_FAR - 0.95, 4.6 + (index % 3) * 0.3, leaves, seed=500 + index, cards=110, spread=0.19, leaf=(0.07, 0.11))
     leaves.build()
     # The city goes on past the last model: land for the skyline to stand on.
     ground("far-land", (62, -60), (150, FACADE), paint_tiled("far-dust", (0.2, 0.18, 0.15)), step=6)

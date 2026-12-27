@@ -24,3 +24,7 @@ Run each as `blender --background --python blender/<script>.py`:
 
 `kit.py` holds what the scenes share. In the page, `stage.js` places the scenes and moves the camera, `rooms.js` shows
 a scene with its baked light and `boy.js` moves his skeleton. Positions in `beats.js` must match the scenes.
+
+`journey.js` turns the beats into one performance (walking, sitting, handling the suitcase, the bus) and
+`footsteps.js` plans where each foot lands. The bus door, steps and seat in `journey.js` must match `blender/bus.py`,
+and its raised ground the rugs, paths and floors of the scenes.

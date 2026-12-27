@@ -5,7 +5,8 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { createBoy } from './boy.js';
-import { along, busRide, clamp01, ease, fitDistance, journey, lerp, lerpAngle } from './motion.js';
+import { CASE_SCALE, createJourney } from './journey.js';
+import { clamp01, ease, fitDistance, lerp } from './motion.js';
 import * as props from './props.js';
 import { loadRoom } from './rooms.js';
 
@@ -14,20 +15,23 @@ const DRACO_DECODER = new URL('../examples/jsm/libs/draco/gltf/', import.meta.re
 const NARROW_ASPECT = 0.9;
 const FOV = 32;
 const ROAD_Z = -5.2;
-// Places on the bus, measured from the middle of its underside. Match blender/bus.py.
-const BUS = { door: { x: 3.1, z: 1.55 }, aisle: 0.1, seat: { x: 0.62, z: 0.66 }, floor: 0.85, wheel: 0.47 };
-// He has climbed the step by the time he is this near the middle of the bus.
-const STEP = { bottom: 1.5, top: 0.95 };
-// How much of getting on is spent sitting down.
-const SITTING_DOWN = 0.18;
-const PULLS_AWAY_TO = 48;
+// Matches blender/bus.py.
+const WHEEL_RADIUS = 0.47;
 // Where the sun is. Matches daylight() in blender/kit.py.
 const SUN = new THREE.Vector3(-2.2, 4.2, 2.6);
 const SKY_LIFT = 0.12;
 const EXPOSURE = { indoors: 1.6, outdoors: 2.05 };
 const HAZE = { colour: '#b9c3cf', near: 30, far: 170 };
 const FOLLOW_RATE = 5;
-const ACTION_SECONDS = 1.6;
+// He keeps up with the reader at this many times his natural pace, and hurries when he falls a beat behind.
+const PACE = 1.9;
+// However far it is, a leg takes the reader no longer than this.
+const LONGEST_LEG_SECONDS = 8;
+const PACE_CHANGE_RATE = 7;
+const TURN_BACK_SECONDS = 0.45;
+const ACTION_SECONDS = { book: 2.6, usual: 1.6 };
+// If he is still on his way when something is clicked, wait for him no longer than this.
+const PATIENCE_SECONDS = 4;
 // How much of the screen the words leave free, and how far the picture moves away from them.
 const WIDE = { usableWidth: 0.55, usableHeight: 0.8, shiftX: 0.2, shiftY: 0 };
 const NARROW = { usableWidth: 0.92, usableHeight: 0.46, shiftX: 0, shiftY: -0.2 };
@@ -39,8 +43,8 @@ const HOME_END = 24;
 
 const TV = { x: 1.8, y: 0.68, z: -2.2, turn: 0.14, scale: 1.3 };
 const TOOLBOX = { x: 15.45, y: 0.7425, z: -1.95, scale: 1.15 };
-const BOOK_ON_TABLE = new THREE.Vector3(9.5, 0.445, -0.4);
-const BOOK_IN_HANDS = new THREE.Vector3(9.0, 0.98, -1.2);
+const BOOK_ON_TABLE = new THREE.Vector3(8.98, 0.445, -0.6);
+const BOOK_IN_HANDS = new THREE.Vector3(9.0, 0.98, -1.17);
 const PHONE_SCALE = 0.52;
 
 /** Loads what the story starts with and the things that react to clicks, and places them. */
@@ -62,6 +66,7 @@ async function buildWorld(scene, addScene, loader) {
   tv.scale.setScalar(TV.scale);
   tv.add(props.tvPicture('./demos/kids-tv-rewind/home.webp'), props.clickBox(0.6, 0.46, 0.4, 0, 0.23, 0));
 
+  suitcase.scale.setScalar(CASE_SCALE);
   toolbox.position.set(TOOLBOX.x, TOOLBOX.y, TOOLBOX.z);
   toolbox.scale.setScalar(TOOLBOX.scale);
   const lid = toolbox.getObjectByName('lid');
@@ -92,24 +97,28 @@ async function loadBus(loader) {
   const roll = new THREE.Quaternion();
   const moveTo = (x, y) => {
     object.position.set(x, y, ROAD_Z);
-    for (const { part, rest } of wheels) part.quaternion.copy(roll.setFromAxisAngle(axle, -x / BUS.wheel)).multiply(rest);
+    for (const { part, rest } of wheels) part.quaternion.copy(roll.setFromAxisAngle(axle, -x / WHEEL_RADIUS)).multiply(rest);
   };
   return { object, moveTo };
 }
 
-/** Where he is on his way from the pavement at [x, z] to his seat: in by the door, down the aisle, and sit. */
-function boarding(feet, busX, aboard) {
-  const door = busX + BUS.door.x;
-  const seat = busX + BUS.seat.x;
-  const aisle = ROAD_Z + BUS.aisle;
-  const walked = clamp01(aboard / (1 - SITTING_DOWN));
-  const route = along([feet, [door, ROAD_Z + BUS.door.z], [door, aisle], [seat, aisle], [seat, ROAD_Z + BUS.seat.z]], walked);
-  const inwards = route.z - ROAD_Z;
+/** Fixes the phone in his hand, where it is when he reads it. */
+function putInHand({ boy, phone }, poseBoy, journey) {
+  const start = journey.stateAt(0);
+  poseBoy({ ...start, x: 0, y: 0, z: 0, facing: 0, feet: start.feet.map((foot, i) => ({ ...foot, x: i ? -0.11 : 0.11, z: 0, facing: 0 })),
+    pose: { from: 'stand', to: 'phone', amount: 1 } });
+  phone.object.position.set(-0.075, 1.3, 0.455);
+  phone.object.rotation.set(-0.45, Math.PI, 0, 'YXZ');
+  phone.object.updateMatrixWorld(true);
+  boy.getObjectByName('hand_r').attach(phone.object);
+}
+
+/** He leans over, takes the book off the table, sits back and opens it. */
+function readBook(t) {
+  const part = (from, to) => ease(clamp01((t - from) / (to - from)));
   return {
-    ...route,
-    y: BUS.floor * ease(clamp01((STEP.bottom - inwards) / (STEP.bottom - STEP.top))),
-    walking: aboard > 0 && aboard < 1 ? ease(clamp01(Math.min(walked, 1 - walked) / 0.08)) : 0,
-    sitting: ease(clamp01((aboard - (1 - SITTING_DOWN)) / SITTING_DOWN)),
+    stretch: part(0, 0.32) * (1 - part(0.4, 0.72)), reaching: part(0.02, 0.32) * (1 - part(0.55, 0.75)),
+    lifted: part(0.36, 0.74), reading: part(0.45, 0.8), open: part(0.72, 1),
   };
 }
 
@@ -118,14 +127,14 @@ function boarding(feet, busX, aboard) {
 const targetsFor = ({ tv, book, toolbox, microphone, phone }) => ({
   tv: { object: tv, hint: [2.05, 1.22, -1.85],
     closeUp: { x: 1.76, y: 1.0, z: -1.95, width: 0.75, height: 0.56, yaw: TV.turn, pitch: 0.05 } },
-  book: { object: book.object, hint: [9.63, 0.52, -0.4],
+  book: { object: book.object, hint: [9.08, 0.52, -0.6],
     closeUp: { x: 9.05, y: 0.92, z: -1.4, width: 2, height: 1.55, yaw: 0.1, pitch: 0.12 } },
   tools: { object: toolbox, hint: [15.45, 1.12, -1.8],
     closeUp: { x: 15.35, y: 1.05, z: -1.8, width: 1.9, height: 1.3, yaw: 0.12, pitch: 0.3 } },
   mic: { object: microphone, hint: [21.6, 1.48, -0.42],
     closeUp: { x: 21.35, y: 1.4, z: -0.6, width: 1.6, height: 1.1, yaw: 0.1, pitch: 0.08 } },
-  phone: { object: phone.object, hint: [78.29, 1.3, -2.88], hintScale: 0.4,
-    closeUp: { x: 78.27, y: 1.3, z: -2.88, width: 0.36, height: 0.26, yaw: 0.2, pitch: 0.4 } },
+  phone: { object: phone.object, hint: [78.25, 1.3, -2.87], hintScale: 0.4,
+    closeUp: { x: 78.23, y: 1.3, z: -2.87, width: 0.36, height: 0.26, yaw: 0.2, pitch: 0.4 } },
 });
 
 /**
@@ -180,6 +189,8 @@ export async function mountStage(canvas, beats, getPosition, onActivate) {
   };
   loadTheRest().catch((error) => console.error('Part of the 3D scene did not load', error));
   const poseBoy = createBoy(parts.boy);
+  const journey = createJourney(beats);
+  putInHand(parts, poseBoy, journey);
   const targets = targetsFor(parts);
 
   const resize = () => {
@@ -192,8 +203,10 @@ export async function mountStage(canvas, beats, getPosition, onActivate) {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const timer = new THREE.Timer();
   let position = getPosition();
+  let speed = 0; // in beats a second
   let isGoingBack = false;
-  let action = null; // { id, elapsed } once something has been clicked
+  let backwards = 0;
+  let action = null; // { id, elapsed, onDone } once something has been clicked
   const currentBeat = () => beats[Math.round(position)];
 
   const raycaster = new THREE.Raycaster();
@@ -217,61 +230,53 @@ export async function mountStage(canvas, beats, getPosition, onActivate) {
     const seconds = Math.min(timer.getDelta(), 0.1);
     // Reduced motion: cut between beats instead of walking between them.
     const before = position;
-    position = reducedMotion.matches
-      ? Math.round(getPosition())
-      : lerp(position, getPosition(), 1 - Math.exp(-FOLLOW_RATE * seconds));
-    if (Math.abs(position - before) > 0.001) isGoingBack = position < before;
+    const wanted = getPosition();
+    if (reducedMotion.matches) position = Math.round(wanted);
+    else {
+      const behind = wanted - position;
+      const hurry = action ? 4 : Math.max(1, Math.abs(behind)) ** 2;
+      const fastest = hurry * Math.max(PACE / journey.secondsAt(position), 1 / LONGEST_LEG_SECONDS);
+      const chosen = THREE.MathUtils.clamp(behind * FOLLOW_RATE, -fastest, fastest);
+      speed = lerp(speed, chosen, 1 - Math.exp(-PACE_CHANGE_RATE * seconds));
+      const stride = speed * seconds;
+      position = Math.abs(stride) > Math.abs(behind) ? wanted : position + stride;
+    }
+    if (Math.abs(position - before) > 0.0002) isGoingBack = position < before;
+    backwards = clamp01(backwards + ((isGoingBack ? 1 : -1) * seconds) / TURN_BACK_SECONDS);
 
     const index = Math.min(Math.floor(position), beats.length - 2);
     const from = beats[index];
     const to = beats[index + 1];
     const between = clamp01(position - index);
-    const onFoot = journey(from, to, between);
-    const { blend } = onFoot;
+    const blend = ease(between);
     const here = currentBeat();
 
-    if (action && action.id !== here.id) action = null;
-    if (action) action.elapsed += seconds;
-    const progress = action ? ease(clamp01(action.elapsed / ACTION_SECONDS)) : 0;
+    // Scrolling on cancels a click. Otherwise it plays once he has got there.
+    if (action && action.id !== beats[Math.round(wanted)].id) action = null;
+    if (action && Math.abs(position - beats.indexOf(here)) < 0.06 && action.id === here.id) action.elapsed += seconds;
+    const done = action ? clamp01(action.elapsed / (ACTION_SECONDS[action.id] ?? ACTION_SECONDS.usual)) : 0;
+    if (done === 1) action.onDone();
+    const progress = ease(done);
     const acting = (id) => (action?.id === id ? progress : 0);
 
-    // The bus waits with its door in front of him, and drives on once he has got off.
+    const moment = journey.stateAt(position, reducedMotion.matches ? 0 : backwards);
+    const { x, y, z, busX, driving } = moment;
     const isRiding = to.by === 'bus';
-    const ride = isRiding ? busRide(from, to, between) : { aboard: 0, drive: 0, leaving: 0 };
-    const rideIndex = beats.findIndex(({ by }) => by === 'bus');
-    const stopX = beats[rideIndex - 1].at[0] - BUS.door.x;
-    const cityX = beats[rideIndex + 1].at[0] - BUS.door.x;
-    let busX = position < rideIndex ? stopX : cityX + PULLS_AWAY_TO;
-    if (isRiding) {
-      const leavesFrom = from.by === 'bus' ? from.at[0] : stopX;
-      const stopsAt = to.pose === 'sit' ? to.at[0] : cityX;
-      busX = lerp(leavesFrom, stopsAt, ride.drive) + PULLS_AWAY_TO * ride.leaving ** 2;
-    }
-    const isDriving = ride.drive > 0.01 && ride.drive < 0.99;
-    bus?.moveTo(busX, isDriving && !reducedMotion.matches ? Math.sin(timestamp / 90) * 0.01 : 0);
+    bus?.moveTo(busX, reducedMotion.matches ? 0 : Math.sin(timestamp / 90) * 0.01 * driving);
 
-    // The boy: on his feet, or somewhere between the pavement and his seat.
+    // The boy, and the book when he takes it.
     const clock = reducedMotion.matches ? 0 : timestamp / 1000;
-    const reading = acting('book');
+    const taking = readBook(action?.id === 'book' ? done : 0);
+    parts.book.object.position.lerpVectors(BOOK_ON_TABLE, BOOK_IN_HANDS, taking.lifted);
+    parts.book.object.position.y += Math.sin(Math.PI * taking.lifted) * 0.06;
+    parts.book.object.rotation.set(lerp(-Math.PI / 2, -0.15, taking.lifted), 0, lerp(-0.4, 0, taking.lifted));
+    parts.book.setOpen(taking.open);
+    let hold = moment.hold && { ...moment.hold, point: new THREE.Vector3(moment.hold.x, moment.hold.y, moment.hold.z) };
+    if (taking.reaching) hold = { point: parts.book.object.localToWorld(new THREE.Vector3(0.06, 0.12, 0)), amount: taking.reaching };
     const speaking = acting('mic');
-    const onBus = isRiding ? boarding(from.by === 'bus' ? to.at : from.at, busX, ride.aboard) : null;
-    const { x, z, heading, travelled, walking } = onBus ?? onFoot;
-    const y = onBus?.y ?? 0;
-    // Getting off and scrolling back are the same walk the other way round.
-    const isReversed = isGoingBack !== Boolean(onBus && from.by === 'bus');
-    const ashore = isRiding ? (from.by === 'bus' ? to : from) : null;
-    const resting = ashore ? lerpAngle(ashore.facing, Math.PI / 2, onBus.sitting) : lerpAngle(from.facing, to.facing, blend);
-    const facing = lerpAngle(resting, heading + (isReversed ? Math.PI : 0), walking);
-    if (reading) poseBoy({ fromPose: 'sit', toPose: 'read', blend: reading, walking: 0, travelled: 0, seconds: clock });
-    else if (speaking) poseBoy({ fromPose: 'stand', toPose: 'speak', blend: speaking, walking: 0, travelled: 0, seconds: clock });
-    else if (onBus) poseBoy({ fromPose: ashore.pose, toPose: 'sit', blend: onBus.sitting, walking, travelled, seconds: clock });
-    else poseBoy({ fromPose: from.pose, toPose: to.pose, blend, walking, travelled, seconds: clock });
-    parts.boy.position.set(x, y, z);
-    parts.boy.rotation.y = facing;
-    /** A point beside or in front of him, in the page's axes. */
-    const beside = (right, up, forward) => [
-      x - Math.cos(facing) * right + Math.sin(facing) * forward, y + up, z + Math.sin(facing) * right + Math.cos(facing) * forward,
-    ];
+    if (taking.reading) moment.pose = { from: 'sit', to: 'read', amount: taking.reading };
+    else if (speaking) moment.pose = { from: 'stand', to: 'speak', amount: speaking };
+    poseBoy(moment, { hold, stretch: taking.stretch, seconds: clock });
     sun.target.position.set(x, y + 0.9, z);
     sun.position.copy(sun.target.position).add(SUN);
     scene.environment = x < HOME_END ? indoors : outdoors;
@@ -279,25 +284,18 @@ export async function mountStage(canvas, beats, getPosition, onActivate) {
     renderer.toneMappingExposure = lerp(EXPOSURE.indoors, EXPOSURE.outdoors, ease(clamp01((x - HOME_END + 1.5) / 4)));
 
     // The things he uses.
-    parts.book.object.position.lerpVectors(BOOK_ON_TABLE, BOOK_IN_HANDS, reading);
-    parts.book.object.rotation.set(lerp(-Math.PI / 2, -0.15, reading), 0, lerp(-0.4, 0, reading));
-    parts.book.setOpen(clamp01((reading - 0.5) * 2));
     parts.setLidOpen(acting('tools'));
-
-    // He carries the suitcase at his side, and stands it down when he stops.
-    parts.suitcase.visible = Boolean(from.luggage || (to.luggage && between > 0.1)) && !(onBus?.sitting > 0.5);
-    parts.suitcase.position.set(...beside(0.36, 0.1 * walking, 0.04));
-    parts.suitcase.rotation.y = facing + Math.PI / 2;
-    const holding = here.pose === 'phone' && walking < 0.5;
-    parts.phone.object.visible = holding;
-    parts.phone.object.position.set(...beside(0.12, 1.3, 0.47));
-    parts.phone.object.rotation.set(-0.45, facing + Math.PI, 0, 'YXZ');
+    parts.suitcase.position.set(moment.suitcase.x, moment.suitcase.y, moment.suitcase.z);
+    parts.suitcase.rotation.y = moment.suitcase.facing - Math.PI / 2;
+    // The phone comes out of his pocket as his hand comes up.
+    const { pose } = moment;
+    parts.phone.object.visible = lerp(Number(pose.from === 'phone'), Number(pose.to === 'phone'), pose.amount) > 0.12;
     // He types as the reader scrolls towards the phone beat.
     parts.phone.setTyped(clamp01((position - (beats.findIndex(({ id }) => id === 'phone') - 0.5)) * 2));
     parts.memory.visible = here.id === 'ad';
 
     const target = targets[here.id];
-    parts.hint.visible = Boolean(target) && !action && walking < 0.2;
+    parts.hint.visible = Boolean(target) && !action && Math.abs(position - beats.indexOf(here)) < 0.12;
     if (target) parts.hint.position.set(...target.hint);
     const pulse = reducedMotion.matches ? 1 : 1 + Math.sin(timestamp / 260) * 0.18;
     parts.hint.scale.setScalar(pulse * (target?.hintScale ?? 1));
@@ -310,8 +308,8 @@ export async function mountStage(canvas, beats, getPosition, onActivate) {
       { ...layout, aspect: camera.aspect, fovDegrees: FOV },
     );
     // On the move, the camera stays with him rather than sliding straight to the next frame.
-    const away = clamp01(Math.min(between, 1 - between) / 0.2);
-    const following = isRiding ? ease(away) : walking;
+    const away = ease(clamp01(Math.min(between, 1 - between) / 0.2));
+    const following = isRiding || from.at !== to.at ? away : 0;
     const centre = (axis, boyValue) => lerp(lerp(from.frame[axis], to.frame[axis], blend), boyValue, following);
     // Once he is off, the camera lets the bus go.
     const focus = new THREE.Vector3(centre('x', x), centre('y', isRiding ? 1.7 : 1.1), centre('z', isRiding ? -4.4 : z - 0.4));
@@ -342,9 +340,13 @@ export async function mountStage(canvas, beats, getPosition, onActivate) {
 
   return {
     perform(id) {
-      action = { id, elapsed: 0 };
-      const wait = reducedMotion.matches ? 0 : ACTION_SECONDS * 1000 + 300;
-      return new Promise((resolve) => setTimeout(resolve, wait));
+      if (reducedMotion.matches) return Promise.resolve();
+      return new Promise((resolve) => {
+        const seconds = ACTION_SECONDS[id] ?? ACTION_SECONDS.usual;
+        // Resolving twice does no harm: whichever comes first counts.
+        action = { id, elapsed: 0, onDone: () => setTimeout(resolve, 300) };
+        setTimeout(resolve, (seconds + PATIENCE_SECONDS) * 1000);
+      });
     },
     reset() {
       action = null;

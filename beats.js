@@ -1,7 +1,9 @@
 // The story, one beat per screen of scrolling.
 //   at      where the boy is: x along the story, z towards the viewer (matches the scripts in blender/)
 //   via     points he walks through on the way here, such as doorways
+//   viaBack the same, for scrolling back, where the suitcase needs room on his other side
 //   by      'bus' if he travels here on the bus instead of walking
+//   luggage he has his suitcase with him here; `fetch` is where he picks it up on the way
 //   pose    what he does there, see POSES in boy.js
 //   facing  where he turns once he arrives, in radians (0 = towards the viewer, positive = to the right)
 //   frame   what the camera must show: centre x, y, z, and width and height (narrowWidth on a phone)
@@ -9,7 +11,7 @@
 //   act     what can be clicked: the button's words and the product it opens
 const DOOR_Z = 1.05;
 // Walks through the doorway in the wall at x.
-const door = (x) => [[x - 0.7, DOOR_Z], [x + 0.7, DOOR_Z]];
+const door = (x, z = DOOR_Z) => [[x - 0.7, z], [x + 0.7, z]];
 const INDOORS = { yaw: 0.16, pitch: 0.2 };
 const OUTDOORS = { yaw: 0.12, pitch: 0.08 };
 // The three PG beats happen on the same spot.
@@ -27,7 +29,7 @@ export const beats = [
     id: 'tv',
     title: 'The TV is on',
     text: 'The cartoons and shows he grew up with are all still there.',
-    at: [2.75, -1.15], pose: 'stand', facing: -2.2,
+    at: [2.75, -1.15], via: [[3.2, -0.3]], pose: 'stand', facing: -2.2,
     frame: { x: 2.3, y: 1.05, z: -1.7, width: 3.4, height: 2.3, narrowWidth: 2.3 }, view: INDOORS,
     act: { slug: 'kids-tv-rewind', label: 'Saved shows' },
   },
@@ -35,7 +37,7 @@ export const beats = [
     id: 'book',
     title: 'A book on the table',
     text: 'In the next room he sits down and finds it: every cricket season since 2008.',
-    at: [9.0, -1.62], via: [...door(6), [8.2, 0.4], [8.35, -0.95]], pose: 'sit', facing: 0,
+    at: [9.0, -1.17], via: [[3.4, 0.35], ...door(6), [8.0, 0.75], [8.35, -1.05]], pose: 'sit', facing: 0,
     frame: { x: 9.3, y: 0.95, z: -1.2, width: 3.7, height: 2.5, narrowWidth: 2.6 },
     view: INDOORS,
     act: { slug: 'ipl-timecapsule', label: 'Pick up the book' },
@@ -44,7 +46,7 @@ export const beats = [
     id: 'tools',
     title: 'Something to sort out',
     text: 'A file to convert, a password to make. There is a toolbox on the bench.',
-    at: [14.65, -1.0], via: [[8.35, -0.95], [8.6, 0.5], [10.8, 1.0], ...door(12)], pose: 'stand', facing: 2.4,
+    at: [14.65, -1.0], via: [[8.35, -1.05], [8.45, 0.6], ...door(12)], pose: 'stand', facing: 2.4,
     frame: { x: 15.3, y: 1.1, z: -1.6, width: 3.8, height: 2.5, narrowWidth: 2.6 }, view: INDOORS,
     act: { slug: 'utility-belt', label: 'Open the toolbox' },
   },
@@ -60,7 +62,10 @@ export const beats = [
     id: 'leave',
     title: 'Time to leave home',
     text: 'The job is in another city. He takes his bag out to the bus stop.',
-    at: [32.7, -2.3], via: [[21.2, 0.7], ...door(24), [28, 1], [28, -0.7], [32.2, -0.8]],
+    at: [32.7, -2.3], fetch: { via: [[21.0, 0.45], [22.1, 0.86]], facing: Math.PI / 2 },
+    // Further from the near door post, to leave room for the suitcase.
+    via: [...door(24, 0.86), [27.9, 1], [28.1, -0.75], [32.3, -0.8]],
+    viaBack: [...door(24, 1.12), [27.9, 1], [28.1, -0.75], [32.3, -0.8]],
     pose: 'stand', facing: 0.3, luggage: true,
     frame: { x: 31.4, y: 1.5, z: -3, width: 6.4, height: 3.6, narrowWidth: 3.8 }, view: OUTDOORS,
   },
@@ -68,7 +73,7 @@ export const beats = [
     id: 'ride',
     title: 'The long ride',
     text: 'Fields, hills and farms go by. Home gets smaller behind him.',
-    at: [44, -5.2], by: 'bus', pose: 'sit', facing: Math.PI / 2,
+    at: [45.9, -5.2], by: 'bus', pose: 'sit', facing: Math.PI / 2,
     frame: { x: 44.2, y: 1.9, z: -4.5, width: 8.4, height: 3.8, narrowWidth: 4.6 }, view: OUTDOORS,
   },
   {

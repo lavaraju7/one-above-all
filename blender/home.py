@@ -105,9 +105,9 @@ def sitting_room():
     side_wall(-1)
     side_wall(1)
     rug((-1.45, -1.0), (1.75, 1.1))
-    furnish("sofa_03", 0.35, 0, -1.78, scale=0.92)
+    furnish("sofa_03", 0.27, 0, -1.78, scale=0.92)
     furnish("modern_coffee_table_01", 0.45, 0.018, -0.35, turn=90)
-    furnish("wooden_bookshelf_worn", 2.2, 0, -2.18)
+    furnish("wooden_bookshelf_worn", 2.22, 0, -2.18)
     furnish("side_table_01", -1.42, 0, -1.95)
     furnish("potted_plant_04", -1.42, 0.55, -1.98, scale=1.35)
     furnish("potted_plant_01", -2.4, 0, -1.9, scale=1.1, detail=0.3)
@@ -122,7 +122,7 @@ def work_room():
     shell((0.13, 0.18, 0.25), surface("slabs", "concrete_pavement", tile=2.4), window=-1.6)
     ghost(side_wall(-1))
     side_wall(1)
-    furnish("WoodenTable_01", 0.55, 0, -1.95, scale=1.35)
+    furnish("WoodenTable_01", 0.64, 0, -1.95, scale=1.35)
     bench = 0.55 * 1.35
     # The page draws the real toolbox, so its lid can open. This one only leaves its shadow.
     ghost(furnish("metal_toolbox", 0.45, bench, -1.85, scale=1.15))
@@ -131,7 +131,7 @@ def work_room():
     furnish("adjustable_wrench", 0.95, bench + 0.02, -1.75, detail=0.5)
     furnish("metal_tool_chest", 2.35, 0, -2.05, turn=-12)
     furnish("dining_chair_02", 1.2, 0, -1.05, turn=155, detail=0.5)
-    furnish("modern_wooden_cabinet", -1.6, 0, -2.18, scale=0.95, detail=0.6)
+    furnish("modern_wooden_cabinet", -1.74, 0, -2.18, scale=0.95, detail=0.6)
     furnish("potted_plant_04", -2.3, 0.65, -2.15, scale=1.4)
 
     # A pegboard with tools hanging on it.

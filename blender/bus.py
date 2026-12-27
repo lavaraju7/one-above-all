@@ -15,7 +15,8 @@ from kit import at, block, finish, ghost, reset, rod, surface, words  # noqa: E4
 TAIL, NOSE = -4.0, 4.0
 SIDE = 1.15
 SKIRT, FLOOR, SILL, HEAD, ROOF = 0.42, 0.85, 1.6, 2.5, 2.85
-DOOR = (2.7, 3.5)
+# Wide enough for him with a suitcase at his side.
+DOOR = (2.7, 3.6)
 AXLES = (-2.4, 1.75)
 WHEEL = 0.47
 PILLARS = (-3.94, -2.95, -1.95, -0.95, 0.05, 1.05, 2.05, 2.64)
@@ -65,11 +66,11 @@ def body(red, cream, dark, steel):
     # The doorway: posts, a step and a grab rail.
     for x in DOOR:
         block(f"door-post{x}", (x - 0.03, SKIRT, SIDE - 0.06), (x + 0.03, HEAD, SIDE + 0.004), cream, bevel=0.006)
-    block("door-step", (DOOR[0], 0.4, SIDE - 0.4), (DOOR[1], 0.46, SIDE), dark)
-    rod("grab", (DOOR[0] + 0.09, 1.0, SIDE + 0.03), (DOOR[0] + 0.09, 2.0, SIDE + 0.03), 0.014, steel, sides=12)
+    block("door-step", (DOOR[0], 0.4, SIDE - 0.47), (DOOR[1], 0.46, SIDE), dark)
+    rod("grab", (DOOR[0] - 0.07, 1.0, SIDE + 0.03), (DOOR[0] - 0.07, 2.0, SIDE + 0.03), 0.014, steel, sides=12)
 
-    block("floor", (TAIL + 0.05, FLOOR - 0.06, -SIDE + 0.05), (NOSE - 0.1, FLOOR, SIDE - 0.4), dark)
-    block("floor-side", (TAIL + 0.05, FLOOR - 0.06, SIDE - 0.4), (DOOR[0], FLOOR, SIDE - 0.05), dark)
+    block("floor", (TAIL + 0.05, FLOOR - 0.06, -SIDE + 0.05), (NOSE - 0.1, FLOOR, SIDE - 0.47), dark)
+    block("floor-side", (TAIL + 0.05, FLOOR - 0.06, SIDE - 0.47), (DOOR[0], FLOOR, SIDE - 0.05), dark)
     block("underside", (TAIL + 0.3, 0.38, -0.7), (NOSE - 0.4, 0.6, 0.7), dark)
     block("roof", (TAIL - 0.02, HEAD + 0.17, -SIDE - 0.02), (NOSE - 0.08, ROOF, SIDE + 0.02), cream, bevel=0.09)
     for side in (-0.75, 0.75):
@@ -106,7 +107,7 @@ def ends(red, cream, dark, steel, glass):
 
 def seats(steel):
     vinyl = paint("vinyl", (0.03, 0.07, 0.13), roughness=0.5)
-    # He sits by the near window, on the seat whose cushion is centred at x = 0.55.
+    # He sits by the near window, on the front seat, whose cushion is centred at x = 1.5.
     for x in (-3.35, -2.35, -1.35, -0.4, 0.55, 1.5):
         for z in (-0.66, 0.66):
             block(f"cushion{x}{z}", (x - 0.24, FLOOR + 0.36, z - 0.42), (x + 0.22, FLOOR + 0.48, z + 0.42), vinyl, bevel=0.035)
