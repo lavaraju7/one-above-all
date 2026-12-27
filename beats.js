@@ -95,7 +95,7 @@ export const beats = [
     title: 'He searches for it',
     text: 'Out comes the phone, and he types the name.',
     at: CITY_SPOT, pose: 'phone', facing: 2.75, luggage: true,
-    frame: { x: 78.14, y: 1.38, z: -2.6, width: 1.2, height: 0.85, narrowWidth: 0.95 }, view: { yaw: 0.4, pitch: 0.3 },
+    frame: { x: 78.14, y: 1.36, z: -2.6, width: 0.95, height: 0.68, narrowWidth: 0.72 }, view: { yaw: 0.4, pitch: 0.34 },
     act: { slug: 'nestspace', label: 'Open NestSpace' },
   },
   {

@@ -17,6 +17,11 @@ header { position: fixed; z-index: 1; top: 0; left: 0; padding: 22px max(20px, 5
 main { position: relative; pointer-events: none; touch-action: pan-y; }
 .scene { min-height: 160vh; min-height: 160svh; display: flex; align-items: center; padding: 96px max(20px, 7vw); }
 .copy { max-width: min(480px, 100%); pointer-events: auto; text-shadow: 0 1px 12px rgb(0 0 0 / .6); }
+/* Words fade before they reach the name at the top. */
+@supports (animation-timeline: view()) {
+  .copy { animation: leave linear both; animation-timeline: view(block 70px 0px); animation-range: exit-crossing -30% exit-crossing 0%; }
+  @keyframes leave { to { opacity: 0; visibility: hidden; } }
+}
 .scene:first-child { min-height: 100vh; min-height: 100svh; }
 .from { margin-top: 22px; font-size: 15px; }
 .from + .button { margin-top: 8px; }

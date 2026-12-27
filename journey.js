@@ -18,7 +18,15 @@ const STEPS_IN = doorway(ENTER_X);
 const STEPS_OUT = doorway(EXIT_X).reverse();
 const INTO_BUS = Math.PI;
 const ALONG_BUS = Math.PI / 2;
-const PULLS_AWAY_TO = 48;
+// How the bus leaves the city: how hard it speeds up, how fast it goes, and how long until it is out of sight.
+const LEAVING = { acceleration: 1.5, speed: 8.5, seconds: 9 };
+/** How far the bus has gone, a while after it set off. */
+export const busGone = (seconds) => {
+  const { acceleration, speed } = LEAVING;
+  const speedingUp = Math.min(seconds, speed / acceleration);
+  return (acceleration * speedingUp ** 2) / 2 + speed * (seconds - speedingUp);
+};
+export const BUS_LEAVES_IN = LEAVING.seconds;
 
 // Ground that stands above 0: [x from, x to, z from, z to, height]. Match the rugs, paths and steps in blender/.
 const RAISED = [
@@ -33,8 +41,8 @@ const busFloorAt = (x, z) => {
 };
 
 const SECONDS = { pose: 0.7, sit: 1.1, lift: 1.3, drive: 3.4 };
-// He pauses this much at each end of a leg, as a share of it, so a beat can be read.
-const REST = 0.05;
+// He pauses this long at each end of a leg.
+const REST_SECONDS = 0.25;
 /** The size the page shows models/suitcase.glb at. */
 export const CASE_SCALE = 0.8;
 // How high its handle is, how far off its middle, and half its length.
@@ -42,6 +50,7 @@ const CASE = { handle: 0.555 * CASE_SCALE, offset: 0.051 * CASE_SCALE, half: 0.3
 // Where his right fist is when he carries it, from the ground under him.
 const CARRY = { side: 0.27, height: 0.8 };
 const PUT_DOWN_AHEAD = 0.06;
+const RISES_EARLY = 0.055;
 // The least room under the suitcase as he carries it over something.
 const CLEARANCE = 0.09;
 
@@ -73,9 +82,10 @@ function withSuitcase({ grasp, ...state }, heightAt) {
   // It swings a little with his arm.
   const ahead = lerp(0.02 + state.stride * 0.06, PUT_DOWN_AHEAD, stoop);
   const carried = Math.max(state.y + CARRY.height - CASE.handle, clearHeight(state, heightAt));
-  const y = grasp ? lerp(carried, grasp.floor, stoop) : carried;
+  // His back straightens before his knees do, so half way up it is a little higher than half way.
+  const y = grasp ? lerp(carried, grasp.floor, stoop) + RISES_EARLY * 4 * stoop * (1 - stoop) : carried;
   return {
-    ...state, stoop,
+    ...state, stoop, load: 1 - stoop,
     suitcase: { ...beside(state, CARRY.side + CASE.offset, ahead), y, facing: state.facing },
     hold: { ...beside(state, CARRY.side, ahead), y: y + CASE.handle, amount: 1, isClosed: true },
   };
@@ -84,16 +94,16 @@ function withSuitcase({ grasp, ...state }, heightAt) {
 /** A leg of the story while it is being written: a list of actions and where each leaves him. */
 class Leg {
   constructor(spot, heightAt, suitcase) {
-    Object.assign(this, { spot, heightAt, suitcase, actions: [], busX: null });
+    Object.assign(this, { spot, heightAt, suitcase, actions: [], busX: null, hasBusLeft: false });
   }
 
   add(seconds, at) {
-    this.actions.push({ seconds, at, busX: this.busX, heightAt: this.heightAt });
+    this.actions.push({ seconds, at, busX: this.busX, hasBusLeft: this.hasBusLeft, heightAt: this.heightAt });
   }
 
   still(spot = this.spot) {
     const feet = standing(spot, this.heightAt).map((foot) => ({ ...foot, pitch: 0, isDown: true }));
-    return { ...spot, y: Math.min(feet[0].y, feet[1].y), feet, sway: 0, stride: 0 };
+    return { ...spot, y: Math.min(feet[0].y, feet[1].y), feet, sway: 0, stride: 0, effort: 0 };
   }
 
   /** `returning` is the way he takes when the reader scrolls back, if it is not the same: [x, z] points in the same order. */
@@ -141,14 +151,15 @@ class Leg {
 
 function playing(leg) {
   const total = leg.actions.reduce((sum, { seconds }) => sum + seconds, 0);
+  const whole = total + 2 * REST_SECONDS;
   return {
-    seconds: total,
+    seconds: whole,
     at(t) {
-      let now = clamp01((t - REST) / (1 - 2 * REST)) * total;
+      let now = Math.min(Math.max(t * whole - REST_SECONDS, 0), total);
       const last = leg.actions.length - 1;
       const action = leg.actions.find(({ seconds }, i) => now <= seconds || i === last || ((now -= seconds), false));
       const p = clamp01(now / action.seconds);
-      return { busX: action.busX?.(p), heightAt: action.heightAt, ...action.at(p) };
+      return { busX: action.busX?.(p), hasBusLeft: action.hasBusLeft, heightAt: action.heightAt, ...action.at(p) };
     },
   };
 }
@@ -224,9 +235,8 @@ function alighting(leg, to, { rideX, cityX }) {
   leg.handle(true);
   leg.walk([...onBus(cityX, STEPS_OUT), to.at], to.facing, [...onBus(cityX, [...STEPS_IN].reverse()), to.at]);
   // Once he is clear, the bus drives off.
-  leg.busX = (p) => cityX + PULLS_AWAY_TO * 0.12 * p ** 2;
+  leg.hasBusLeft = true;
   leg.handle(false);
-  leg.busX = (p) => cityX + PULLS_AWAY_TO * lerp(0.12, 1, p);
   leg.pose('stand', to.pose);
   return leg;
 }
@@ -243,12 +253,15 @@ function facingBack(state, amount) {
     pitch: lerp(a.pitch, b.pitch, amount), facing: lerpAngle(a.facing, b.facing, amount),
   });
   return {
-    ...state, x: mix('x'), y: mix('y'), z: mix('z'), sway: mix('sway'), stride: mix('stride'),
+    ...state, x: mix('x'), y: mix('y'), z: mix('z'), sway: mix('sway'), stride: mix('stride'), effort: mix('effort'),
     facing: lerpAngle(state.facing, back.facing, amount), feet: state.feet.map((foot, i) => blend(foot, back.feet[i])),
   };
 }
 
-/** The whole story. `stateAt(position)` describes the moment at a fractional beat index. */
+/**
+ * The whole story. `stateAt(position)` describes the moment at a fractional beat index. After `hasBusLeft` the bus
+ * drives off in its own time: `busX` is where it set off from, see busGone.
+ */
 export function createJourney(beats) {
   const ride = beats.findIndex(({ by }) => by === 'bus');
   const stops = { stopX: beats[ride - 1].at[0] - ENTER_X, rideX: beats[ride].at[0] - SEAT[0], cityX: beats[ride + 1].at[0] - EXIT_X };
@@ -268,10 +281,10 @@ export function createJourney(beats) {
     stateAt(position, backwards = 0) {
       const index = Math.min(Math.floor(position), legs.length - 1);
       const { heightAt, ...state } = legs[index].at(position - index);
-      const parked = index < ride ? stops.stopX : stops.cityX + PULLS_AWAY_TO;
+      const parked = index < ride ? stops.stopX : stops.cityX;
       return {
         pose: POSE_NONE, stoop: 0, driving: 0, hold: null, ...withSuitcase(facingBack(state, backwards), heightAt),
-        busX: state.busX ?? parked, isOnBus: index === ride - 1 || index === ride,
+        busX: state.busX ?? parked, hasBusLeft: state.hasBusLeft || index > ride, isOnBus: index === ride - 1 || index === ride,
       };
     },
   };

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { beats } from './beats.js';
 import { planWalk, walkAt } from './footsteps.js';
-import { createJourney } from './journey.js';
+import { BUS_LEAVES_IN, busGone, createJourney } from './journey.js';
 
 const journey = createJourney(beats);
 const SAMPLES = 400;
@@ -66,5 +66,13 @@ test('gets on before the bus leaves and off after it stops', () => {
   const alighting = moments(ride, ride + 1);
   const seated = alighting.filter(({ driving }) => driving > 0);
   assert.ok(seated.every(({ pose }) => pose.from === 'sit'));
-  assert.ok(alighting.at(-1).busX > alighting.at(-1).x + 20);
+  // It waits until he is out of its way.
+  assert.ok(alighting.some(({ hasBusLeft }) => hasBusLeft));
+  assert.ok(alighting.every(({ hasBusLeft, z }) => !hasBusLeft || z > -3));
+});
+
+test('the bus drives off gently and gets out of sight', () => {
+  assert.equal(busGone(0), 0);
+  assert.ok(busGone(1) < 1.5);
+  assert.ok(busGone(BUS_LEAVES_IN) > 40);
 });

@@ -100,26 +100,53 @@ export function book() {
   return { object: group, setOpen };
 }
 
-/** A phone whose screen shows the name being typed into a search box. */
+/** A flat slab with round corners, facing +z. */
+function rounded(width, height, radius) {
+  const [x, y] = [width / 2, height / 2];
+  return new THREE.Shape()
+    .moveTo(-x + radius, -y).lineTo(x - radius, -y).absarc(x - radius, -y + radius, radius, -Math.PI / 2, 0)
+    .lineTo(x, y - radius).absarc(x - radius, y - radius, radius, 0, Math.PI / 2)
+    .lineTo(-x + radius, y).absarc(-x + radius, y - radius, radius, Math.PI / 2, Math.PI)
+    .lineTo(-x, -y + radius).absarc(-x + radius, -y + radius, radius, Math.PI, Math.PI * 1.5);
+}
+
+/** A phone of the usual size, whose screen shows the name being typed into a search box. Its screen faces +z. */
 export function phone(query) {
-  const screen = painted(240, 440, (context, width, height, letters = 0) => {
+  const [WIDTH, HEIGHT, DEPTH, BEVEL] = [0.078, 0.162, 0.006, 0.0012];
+  const screen = painted(480, 1000, (context, width, height, letters = 0) => {
     context.fillStyle = '#ffffff';
     context.fillRect(0, 0, width, height);
-    words(context, 'Search', width / 2, 70, 40, '#111111');
+    words(context, '9:41', 80, 46, 30, '#111111');
+    words(context, 'Search', width / 2, 160, 84, '#111111');
     context.strokeStyle = '#4a2316';
-    context.lineWidth = 6;
-    context.strokeRect(20, 120, width - 40, 74);
-    words(context, `${query.slice(0, letters)}|`, width / 2, 158, 34, '#111111');
+    context.lineWidth = 10;
+    context.beginPath();
+    context.roundRect(34, 240, width - 68, 130, 34);
+    context.stroke();
+    words(context, `${query.slice(0, letters)}|`, width / 2, 308, 66, '#111111');
     if (letters < query.length) return;
     context.fillStyle = '#4a2316';
-    context.fillRect(20, 226, width - 40, 150);
-    words(context, query, width / 2, 275, 38, '#ffffff');
-    words(context, 'PGs · hostels', width / 2, 330, 26, '#f4e9d0');
+    context.beginPath();
+    context.roundRect(34, 430, width - 68, 330, 34);
+    context.fill();
+    words(context, query, width / 2, 545, 66, '#ffffff');
+    words(context, 'PGs · hostels', width / 2, 655, 48, '#f4e9d0');
   });
   const group = new THREE.Group();
-  const display = panel(0.2, 0.37, screen.texture);
-  display.position.z = 0.014;
-  group.add(solid(0.23, 0.41, 0.025, '#15151a'), display);
+  const body = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(rounded(WIDTH, HEIGHT, 0.011), { depth: DEPTH, bevelSize: BEVEL, bevelThickness: BEVEL, bevelSegments: 3, curveSegments: 8 }),
+    new THREE.MeshStandardMaterial({ color: '#15151a', roughness: 0.35, metalness: 0.5 }),
+  );
+  body.position.z = -DEPTH / 2;
+  const [w, h] = [WIDTH - 0.005, HEIGHT - 0.005];
+  const glass = new THREE.ShapeGeometry(rounded(w, h, 0.009), 8);
+  // Spread the picture over the glass.
+  const { position, uv } = glass.attributes;
+  for (let i = 0; i < position.count; i += 1) uv.setXY(i, position.getX(i) / w + 0.5, position.getY(i) / h + 0.5);
+  const display = new THREE.Mesh(glass, new THREE.MeshBasicMaterial({ map: screen.texture, toneMapped: false }));
+  display.position.z = DEPTH / 2 + BEVEL + 0.0004;
+  // Easier to hit than the phone itself.
+  group.add(body, display, clickBox(0.16, 0.22, 0.06, 0, 0, 0));
   let shown = 0;
   /** 0 is an empty box, 1 is the whole name typed. */
   const setTyped = (amount) => {

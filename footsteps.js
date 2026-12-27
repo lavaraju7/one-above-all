@@ -2,8 +2,8 @@
 // Facing angles: 0 is towards the viewer (+z), positive turns to his left (+x). Feet are always [left, right].
 import { clamp01, ease, lerp, lerpAngle } from './motion.js';
 
-const STEP_LENGTH = 0.66;
-const STEP_SECONDS = 0.48;
+const STEP_LENGTH = 0.7;
+const STEP_SECONDS = 0.5;
 const TURN_SECONDS = 0.42;
 const CLIMB_SECONDS = 0.62;
 // The most he turns with one foot, and how wide he cuts a corner.
@@ -13,6 +13,8 @@ const CORNER = 0.55;
 const STANCE = { width: 0.11, toesOut: 0.12 };
 const STRIDE = { width: 0.07, toesOut: 0.05 };
 const LIFT = 0.05;
+// How much lower his hips are with his legs apart than with one passing the other.
+const DIP = 0.045;
 
 const angleBetween = (from, to) => lerpAngle(from, to, 1) - from;
 
@@ -77,7 +79,7 @@ function centreOf([left, right]) {
     x: (left.x + right.x) / 2,
     z: (left.z + right.z) / 2,
     // Hips dip when his legs are apart, and on a step the lower leg limits how high they can be.
-    y: Math.min((low + high) / 2, low + 0.06) - 0.055 * Math.min(1, apart / STEP_LENGTH) ** 2,
+    y: Math.min((low + high) / 2, low + 0.06) - DIP * Math.min(1, apart / STEP_LENGTH) ** 2,
     facing: lerpAngle(left.facing, right.facing, 0.5),
   };
 }
@@ -178,9 +180,11 @@ export function walkAt({ steps, centres, seconds }, fraction) {
   return {
     x: smooth('x'), z: smooth('z'), facing, feet,
     // His hips are highest as one leg passes the other.
-    y: lerp(around[1].y, around[2].y, ease(p)) + Math.sin(Math.PI * p) * 0.042 * size,
+    y: lerp(around[1].y, around[2].y, ease(p)) + Math.sin(Math.PI * p) ** 2 * DIP * size,
     // His weight leans over the foot he stands on: positive is to his left.
     sway: Math.sin(Math.PI * p) * (planted === 0 ? 1 : -1) * (0.4 + 0.6 * size),
+    // 0 standing, 1 in full stride.
+    effort: lerp((landed + size) / 2, (size + leaves) / 2, ease(p)),
     // How far his left foot is ahead of the right, in steps. Arms and shoulders answer to it.
     stride: Math.min(Math.max((ahead(feet[0]) - ahead(feet[1])) / STEP_LENGTH, -1.2), 1.2),
   };
