@@ -6,6 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { createBoy, PHONE } from './boy.js';
 import { BUS_LEAVES_IN, busGone, CASE_SCALE, createJourney } from './journey.js';
+import { createSceneQueue } from './loading.js';
 import { clamp01, ease, fitDistance, lerp } from './motion.js';
 import * as props from './props.js';
 import { loadRoom } from './rooms.js';
@@ -27,7 +28,7 @@ const FOLLOW_RATE = 5;
 const PACE = { usual: 1.25, brisk: 1.6 };
 const PACE_CHANGE_RATE = 7;
 // When the reader is this many beats away and has stopped scrolling, the picture fades and picks him up closer by.
-const CUT = { behind: 1.6, lands: 0.4, settled: 0.6, fadeSeconds: 0.28 };
+const CUT = { behind: 1.6, lands: 0.4, close: 0.03, settled: 0.6, fadeSeconds: 0.28 };
 // The ring that says "click me" shows this close to a beat.
 const HINT_SECONDS = 0.35;
 // Scrolling back brings the bus back faster than it left.
@@ -40,9 +41,10 @@ const PATIENCE_SECONDS = 4;
 const WIDE = { usableWidth: 0.55, usableHeight: 0.8, shiftX: 0.2, shiftY: 0 };
 const NARROW = { usableWidth: 0.92, usableHeight: 0.46, shiftX: 0, shiftY: -0.2 };
 
-// Where each scene stands. The first ones are needed to start; the rest arrive while the reader reads.
-const FIRST_SCENES = [['tv-room', [3, 0, -0.1]], ['sitting-room', [9, 0, -0.1]]];
-const LATER_SCENES = [['work-room', [15, 0, -0.1]], ['bedroom', [21, 0, -0.1]], ['country', [0, 0, 0]], ['city', [0, 0, 0]]];
+// Where the rooms stand. The other scenes are already in place in their files.
+const ROOM_PLACES = {
+  'tv-room': [3, 0, -0.1], 'sitting-room': [9, 0, -0.1], 'work-room': [15, 0, -0.1], bedroom: [21, 0, -0.1],
+};
 const HOME_END = 24;
 
 const TV = { x: 1.8, y: 0.68, z: -2.2, turn: 0.14, scale: 1.3 };
@@ -50,12 +52,10 @@ const TOOLBOX = { x: 15.45, y: 0.7425, z: -1.95, scale: 1.15 };
 const BOOK_ON_TABLE = new THREE.Vector3(8.98, 0.445, -0.6);
 const BOOK_IN_HANDS = new THREE.Vector3(9.0, 0.98, -1.17);
 
-/** Loads what the story starts with and the things that react to clicks, and places them. */
-async function buildWorld(scene, addScene, loader) {
+/** Loads the boy and the things that react to clicks, and places them. */
+async function buildWorld(scene, loader) {
   const model = async (name) => (await loader.loadAsync(`./models/${name}.glb`)).scene;
-  const [boy, toolbox, suitcase] = await Promise.all([
-    model('boy'), model('toolbox'), model('suitcase'), ...FIRST_SCENES.map(addScene),
-  ]);
+  const [boy, toolbox, suitcase] = await Promise.all(['boy', 'toolbox', 'suitcase'].map(model));
   for (const object of [boy, toolbox, suitcase]) {
     object.traverse((part) => { if (part.isMesh) Object.assign(part, { castShadow: true, receiveShadow: true }); });
     scene.add(object);
@@ -91,8 +91,7 @@ async function buildWorld(scene, addScene, loader) {
 }
 
 /** The bus, with wheels that roll. */
-async function loadBus(loader) {
-  const object = await loadRoom(loader, 'bus');
+function rollingBus(object) {
   const wheels = [];
   object.traverse((part) => { if (part.name.startsWith('wheel')) wheels.push({ part, rest: part.quaternion.clone() }); });
   object.add(props.groundShadow(9.6, 3.6));
@@ -175,22 +174,19 @@ export async function mountStage(canvas, beats, getPosition, onActivate) {
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 400);
 
   const loader = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath(DRACO_DECODER));
-  const addScene = async ([name, place]) => {
+  let bus = null;
+  const addScene = async (name) => {
     const object = await loadRoom(loader, name);
-    object.position.set(...place);
+    object.position.set(...(ROOM_PLACES[name] ?? [0, 0, 0]));
+    if (name === 'bus') bus = rollingBus(object);
     // Prepared before it is shown, so scrolling does not stutter when it appears.
     await renderer.compileAsync(object, camera, scene);
     scene.add(object);
   };
-  const parts = await buildWorld(scene, addScene, loader);
-  let bus = null;
-  const loadTheRest = async () => {
-    for (const later of LATER_SCENES.slice(0, 2)) await addScene(later);
-    bus = await loadBus(loader);
-    scene.add(bus.object);
-    for (const later of LATER_SCENES.slice(2)) await addScene(later);
-  };
-  loadTheRest().catch((error) => console.error('Part of the 3D scene did not load', error));
+  const sceneQueue = createSceneQueue(beats, addScene, (error) => console.error('Part of the 3D scene did not load', error));
+  const start = getPosition();
+  const [parts] = await Promise.all([buildWorld(scene, loader), sceneQueue.fetchFor(start)]);
+  sceneQueue.fetchAll(getPosition);
   const poseBoy = createBoy(parts.boy);
   const journey = createJourney(beats);
   putInHand(parts, poseBoy, journey);
@@ -205,7 +201,7 @@ export async function mountStage(canvas, beats, getPosition, onActivate) {
 
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const timer = new THREE.Timer();
-  let position = getPosition();
+  let position = start;
   let speed = 0; // in beats a second
   let isGoingBack = false;
   let backwards = 0;
@@ -238,15 +234,22 @@ export async function mountStage(canvas, beats, getPosition, onActivate) {
     // Reduced motion: cut between beats instead of walking between them.
     const before = position;
     const wanted = getPosition();
-    if (reducedMotion.matches) position = Math.round(wanted);
-    else {
+    const isSettled = Math.abs(wanted - lastWanted) < CUT.settled * seconds;
+    // Where the reader stops is downloaded ahead of everything else.
+    if (isSettled && !sceneQueue.isReady(wanted)) sceneQueue.fetchFor(wanted);
+    if (reducedMotion.matches) {
+      if (sceneQueue.isReady(Math.round(wanted))) position = Math.round(wanted);
+    } else {
       const behind = wanted - position;
-      const isSettled = Math.abs(wanted - lastWanted) < CUT.settled * seconds;
       const isFar = Math.abs(behind) > CUT.behind || (action && Math.abs(behind) > CUT.lands);
       if (isSettled && isFar) isCutting = true;
       faded = clamp01(faded + ((isCutting ? 1 : -1) * seconds) / CUT.fadeSeconds);
-      if (isCutting && faded === 1) {
-        position = wanted - Math.sign(behind) * Math.min(Math.abs(behind), action ? 0.03 : CUT.lands);
+      // The picture stays dark until there is something to show; a little closer to the reader may be ready sooner.
+      const landing = [action ? CUT.close : CUT.lands, CUT.close]
+        .map((gap) => wanted - Math.sign(behind) * Math.min(Math.abs(behind), gap))
+        .find(sceneQueue.isReady);
+      if (isCutting && faded === 1 && landing !== undefined) {
+        position = landing;
         speed = 0;
         isCutting = false;
         busAway = journey.stateAt(position).hasBusLeft ? BUS_LEAVES_IN : 0;
@@ -258,6 +261,12 @@ export async function mountStage(canvas, beats, getPosition, onActivate) {
       speed = lerp(speed, chosen, 1 - Math.exp(-PACE_CHANGE_RATE * seconds));
       const stride = speed * seconds;
       if (faded < 1) position = Math.abs(stride) > Math.abs(wanted - position) ? wanted : position + stride;
+      // He does not walk into a scene that is not there yet.
+      if (!sceneQueue.isReady(position)) {
+        sceneQueue.fetchFor(position);
+        position = before;
+        speed = 0;
+      }
       // Scrolling back, he cannot get on until the bus is back.
       if (busAway > 0 && !journey.stateAt(position).hasBusLeft) position = before;
     }

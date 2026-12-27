@@ -8,6 +8,7 @@
 //   facing  where he turns once he arrives, in radians (0 = towards the viewer, positive = to the right)
 //   frame   what the camera must show: centre x, y, z, and width and height (narrowWidth on a phone)
 //   view    how the camera looks at it, in radians: yaw to the right, pitch down
+//   scenes  the models in the picture there, by file name in models/; they are downloaded closest first
 //   act     what can be clicked: the button's words and the product it opens
 const DOOR_Z = 1.05;
 // Walks through the doorway in the wall at x.
@@ -20,6 +21,7 @@ const CITY_SPOT = [78, -2.4];
 export const beats = [
   {
     id: 'start',
+    scenes: ['tv-room', 'sitting-room'],
     title: 'Things we\'ve built',
     text: 'Scroll, and walk through a few days with him.',
     at: [3.4, 0.6], pose: 'stand', facing: 0.2,
@@ -27,6 +29,7 @@ export const beats = [
   },
   {
     id: 'tv',
+    scenes: ['tv-room', 'sitting-room'],
     title: 'The TV is on',
     text: 'The cartoons and shows he grew up with are all still there.',
     at: [2.75, -1.15], via: [[3.2, -0.3]], pose: 'stand', facing: -2.2,
@@ -35,6 +38,7 @@ export const beats = [
   },
   {
     id: 'book',
+    scenes: ['sitting-room'],
     title: 'A book on the table',
     text: 'In the next room he sits down and finds it: every cricket season since 2008.',
     at: [9.0, -1.17], via: [[3.4, 0.35], ...door(6), [8.0, 0.75], [8.35, -1.05]], pose: 'sit', facing: 0,
@@ -44,6 +48,7 @@ export const beats = [
   },
   {
     id: 'tools',
+    scenes: ['work-room'],
     title: 'Something to sort out',
     text: 'A file to convert, a password to make. There is a toolbox on the bench.',
     at: [14.65, -1.0], via: [[8.35, -1.05], [8.45, 0.6], ...door(12)], pose: 'stand', facing: 2.4,
@@ -52,6 +57,7 @@ export const beats = [
   },
   {
     id: 'mic',
+    scenes: ['bedroom'],
     title: 'An interview is coming',
     text: 'He wants to speak clearly, so he practises out loud in his room.',
     at: [21.2, -0.72], via: door(18), pose: 'stand', facing: 0.97,
@@ -60,6 +66,7 @@ export const beats = [
   },
   {
     id: 'leave',
+    scenes: ['country', 'bus'],
     title: 'Time to leave home',
     text: 'The job is in another city. He takes his bag out to the bus stop.',
     at: [32.7, -2.3], fetch: { via: [[21.0, 0.45], [22.1, 0.86]], facing: Math.PI / 2 },
@@ -71,6 +78,7 @@ export const beats = [
   },
   {
     id: 'ride',
+    scenes: ['country', 'bus'],
     title: 'The long ride',
     text: 'Fields, hills and farms go by. Home gets smaller behind him.',
     at: [45.9, -5.2], by: 'bus', pose: 'sit', facing: Math.PI / 2,
@@ -78,6 +86,7 @@ export const beats = [
   },
   {
     id: 'city',
+    scenes: ['city', 'bus'],
     title: 'A new city',
     text: 'He gets down with his bag. Every PG he tries is full.',
     at: CITY_SPOT, by: 'bus', pose: 'sad', facing: 0.3, luggage: true,
@@ -85,6 +94,7 @@ export const beats = [
   },
   {
     id: 'ad',
+    scenes: ['city'],
     title: 'Wait, that ad…',
     text: 'He remembers an ad he saw: PGs and hostels without a broker.',
     at: CITY_SPOT, pose: 'think', facing: 0.25, luggage: true,
@@ -92,6 +102,7 @@ export const beats = [
   },
   {
     id: 'phone',
+    scenes: ['city'],
     title: 'He searches for it',
     text: 'Out comes the phone, and he types the name.',
     at: CITY_SPOT, pose: 'phone', facing: 2.75, luggage: true,
@@ -100,6 +111,7 @@ export const beats = [
   },
   {
     id: 'home',
+    scenes: ['city'],
     title: 'Found a room',
     text: 'That is the walk. Visit anything you passed.',
     at: [90.9, -8.4], via: [[86.2, -2.4], [86.2, -7.6]], pose: 'wave', facing: 0.2, luggage: true,
